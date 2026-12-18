@@ -252,7 +252,7 @@ export function makeLens(renderer, defaultScene, defaultCamera, { soft = false, 
     u.lens.value.set(camera.near, camera.far, camera.userData.focus || 50, camera.isPerspectiveCamera ? 1 : 0)
     u.texel.value.set(1 / width, 1 / height)
     u.shadeReach.value = clamp(0.102 * height / top, 3, 16)
-    u.blurSize.value = blur ? clamp(height / 935, 0.74, 1.34) : 0
+    u.blurSize.value = clamp(height / 935, 0.74, 1.34) * Number(blur)   // blur 可以是 0 到 1 之间的数：虚化的轻重
     u.daylight.value = 1 - night
     u.halfHeight.value = top
     u.outdoors.value = !!weather

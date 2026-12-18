@@ -153,6 +153,8 @@ const VERT = /* glsl */`
     gl_Position = projectionMatrix * mv;
     float outside = step(R - 3.0, length(p));
     gl_PointSize = outside > 0.5 ? 0.0 : pr * max(look.x * ppu, minPx * (0.6 + look.x * 4.0));
+    // 第三人称的透视镜头：近大远小（ppu 按离镜头 10 的地方算）；贴着镜头的不画，免得糊住画面
+    if (projectionMatrix[3][3] < 0.5) gl_PointSize = gl_Position.w < 0.9 || outside > 0.5 ? 0.0 : pr * max(look.x * ppu * 10.0 / gl_Position.w, minPx * 0.6);
     vTint = tint;
     vAlpha = look.y;
     vAngle = seed.w + t * motion.y;

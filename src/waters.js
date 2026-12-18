@@ -121,14 +121,18 @@ export function makeWaters(grain) {
   }
 
   // 镜湖：颜色跟着天色走，像镜子
-  const lakeMat = new T.MeshPhongMaterial({ color: 0x9fd0e0, shininess: 140, specular: 0xffffff, transparent: true, opacity: 0.9 })
+  // 第七轮：湖和河用同一种水，接在一起看不出缝；湖里流得慢，天光多一点
+  const lakeMat = flowMaterial(GARDEN.water, GARDEN.waterDeep)
   for (const L of LAKES) {
     const g = new T.CircleGeometry(1, 64).rotateX(-Math.PI / 2)
+    const P = g.attributes.position, along = [], side = []
+    for (let i = 0; i < P.count; i++) { along.push(P.getX(i) * L.rx * 0.6); side.push(i ? 0.8 : 0) }
+    g.setAttribute('along', new T.Float32BufferAttribute(along, 1)); g.setAttribute('side', new T.Float32BufferAttribute(side, 1))
     const m = new T.Mesh(g, lakeMat)
+    m.renderOrder = 1
     m.scale.set(L.rx + 1.2, 1, L.rz + 1.2)
     m.rotation.y = L.turn
     m.position.set(L.x, L.level, L.z)
-    m.receiveShadow = true
     group.add(m)
   }
 
@@ -269,11 +273,13 @@ export function makeWaters(grain) {
     t += dt
     riverMat.uniforms.time.value = t
     riverMat.uniforms.glow.value = night
+    lakeMat.uniforms.time.value = t * 0.35
+    lakeMat.uniforms.glow.value = night
     fallMat.uniforms.time.value = t
     glowMat.emissiveIntensity = 0.1 + night * 0.95
     if (sky) {
       riverMat.uniforms.sky.value.copy(sky)
-      lakeMat.color.set(0x8fc8dc).lerp(sky, 0.45)
+      lakeMat.uniforms.sky.value.copy(sky)
       seaMat.color.set(0x4fb0c8).lerp(sky, 0.25)
     }
     for (const { m, b } of boatGroup) {

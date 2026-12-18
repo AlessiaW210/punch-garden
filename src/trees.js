@@ -9,7 +9,10 @@ import { Kit, G, shade } from './houses.js'
 import { COLOR, TREE } from './palette.js'
 
 const up = new T.Vector3(0, 1, 0)
-const SNOWY = new T.Color(0xf4f7fc)
+const SNOWY = new T.Color(0xf4f7fc), COLD = new T.Color(0xc6d2ea)
+const EVERGREEN = { cedar: 0x2f5a42, cypress: 0x274f38, pine: 0x2c5640, osmanthus: 0x34603c, bayberry: 0x335c3e, bamboo: 0x5a8a48, palm: 0x527a3e }
+const PLUM = ['peach', 'sakura', 'greenplum', 'magnolia']
+const RUSSET = { maple: 0xa8482e, ginkgo: 0xc89a3a, hawthorn: 0x8a5a3a, pomegranate: 0xa06a3a, willow: 0xb8a05a, tamarind: 0x8a7a4a }
 
 // 一根弯一点的树干：几节圆柱接起来
 function trunk(K, color, x0, z0, h, r, lean, draw, segs = 4) {
@@ -291,7 +294,15 @@ export function makeTrees(grain, spots) {
         const j = ((i * 7919) % 97) / 97
         tint.set(base).multiplyScalar(0.9 + 0.2 * j)
         // 冬天：玉树琼枝，每棵树冠都压上一层雪，白里透一点原来的颜色
-        if (key === 'winter') tint.lerp(SNOWY, 0.62)
+        // 第七轮：不再一片白。松柏这些常青树留着深绿，雪只压在枝头（grain.js 里朝天的面才白）；
+        // 桃、樱、青梅有一部分开成红梅和粉梅；枫、银杏挂着几棵没落尽的赭红和暗金；别的才是玉树琼枝，白得也有冷有暖
+        if (key === 'winter') {
+          const g = EVERGREEN[kind]
+          if (g) tint.set(g).multiplyScalar(0.85 + 0.35 * j)
+          else if (PLUM.includes(kind) && i % 3 !== 1) tint.set(i % 3 ? 0xf09ab0 : 0xcf2f4c).multiplyScalar(0.92 + 0.16 * j)
+          else if (RUSSET[kind] && i % 2) tint.set(RUSSET[kind]).multiplyScalar(0.85 + 0.3 * j)
+          else tint.lerp(i % 2 ? SNOWY : COLD, 0.55)
+        }
         mesh.setColorAt(i, tint)
       })
       mesh.instanceColor.needsUpdate = true

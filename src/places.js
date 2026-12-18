@@ -378,6 +378,7 @@ export function makePlaces(grain, labels) {
   const S = new Kit(), W = new Kit()
   const group = new T.Group()
   const movers = [], treeSpots = [], steams = [], aromas = [], ticks = [], monkeySpots = []
+  const swings = []        // 秋千的转轴，Punch 荡秋千时坐在上面
   let sky = null
 
   // 猴子村换一套莫兰迪色：先存下原来的颜色，造完再换回去
@@ -403,6 +404,7 @@ export function makePlaces(grain, labels) {
     if (KW.parts.length) pivot.add(KW.mesh(glowMat))
     group.add(pivot)
     movers.push({ pivot, base: pivot.quaternion.clone(), spin })
+    return pivot
   }
 
   for (const p of PLACES) {
@@ -512,10 +514,10 @@ export function makePlaces(grain, labels) {
       for (const s of [-1, 1]) {
         const fr = at(-3.8, 3.8, back).multiply(new T.Matrix4().makeTranslation(s * 0.9, 1.8, 0))
         const ph = s * 1.3
-        moving((K) => {
+        swings.push(moving((K) => {
           for (const q of [-0.2, 0.2]) K.put(G.cyl8, HOUSE.rope, q, -0.65, 0, 0.012, 1.3, 0.012)
           K.put(G.box, HOUSE.seat, 0, -1.32, 0, 0.48, 0.05, 0.2)
-        }, fr, t => new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.4 * Math.sin(t * 1.6 + ph)))
+        }, fr, t => new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.4 * Math.sin(t * 1.6 + ph))))
       }
     }
     if (p.id === 'water') {
@@ -695,7 +697,8 @@ export function makePlaces(grain, labels) {
     labels.add(p.name, sub, new T.Vector3(p.x, y0 + 4.2, p.z), { size: 1.15, near: 0.2, far: 99, subNear: 1.3, main: true })
   }
 
-  group.add(S.mesh(solid))
+  const solidMesh = S.mesh(solid)
+  group.add(solidMesh)
   const windows = W.mesh(glowMat)
   windows.castShadow = false
   group.add(windows)
@@ -742,5 +745,5 @@ export function makePlaces(grain, labels) {
     pa.needsUpdate = true
     steamMat.size = 0.6 * pixelsPerUnit
   }
-  return { group, update, treeSpots, monkeySpots, setStarLayer: k => sky && sky.setLayer(k), setStarBoost: b => sky && sky.setBoost(b) }
+  return { group, update, treeSpots, monkeySpots, swings, solidGeometry: solidMesh.geometry, setStarLayer: k => sky && sky.setLayer(k), setStarBoost: b => sky && sky.setBoost(b) }
 }

@@ -187,13 +187,15 @@ export function makeCountryside(grain) {
     tea: [new T.IcosahedronGeometry(0.22, 1), 0.16],
     sunflower: [new T.CylinderGeometry(0.1, 0.1, 0.03, 8), 0.55],
   }
-  const leafMat = grain.apply(new T.MeshLambertMaterial({ color: 0xffffff }), 'leaf')
+  // 庄稼跟着季节换颜色：夏天稻子青青，秋天一片金，冬天是雪里一行行嫩绿的麦苗和金色的稻茬（第七轮）
+  const cropMats = {}
   const m = new T.Matrix4(), q = new T.Quaternion(), c = new T.Color()
   for (const crop of CROPS) {
     const list = crops.filter(k => k[3] === crop)
     if (!list.length) continue
     const [geo, lift] = shapes[crop]
-    const mesh = new T.InstancedMesh(geo, leafMat, list.length * (crop === 'sunflower' ? 2 : 1))
+    const leafMat = cropMats[crop] = grain.apply(new T.MeshLambertMaterial({ color: 0xffffff }), 'leaf')
+    const mesh = cropMats[crop + 'Mesh'] = new T.InstancedMesh(geo, leafMat, list.length * (crop === 'sunflower' ? 2 : 1))
     let n = 0
     for (const [x, y, z, , r] of list) {
       const s = 0.85 + 0.3 * r
@@ -252,5 +254,13 @@ export function makeCountryside(grain) {
     }
   }
   update(0)
-  return { group, update, treeSpots }
+  // 每种庄稼在某个季节想要的颜色；没写的就是本来的颜色
+  const LOOK = {
+    paddy: { autumn: 0xf2b83a, winter: 0xe2b650 }, wheat: { spring: 0x86c04e, winter: 0x78b450 },
+    rape: { summer: 0x7fae4a, autumn: 0xb0a850, winter: 0x8cb85c }, veg: { winter: 0x7cb050 }, tea: { winter: 0x4f8a48 }, sunflower: {},
+  }
+  function setSeason(key) {
+    for (const crop of CROPS) if (cropMats[crop]) { const want = c.set(LOOK[crop]?.[key] ?? FARM.crop[crop]).clone(), base = c.set(FARM.crop[crop]); cropMats[crop].color.setRGB(want.r / base.r, want.g / base.g, want.b / Math.max(0.02, base.b)); cropMats[crop + 'Mesh'].visible = !(key === 'winter' && crop === 'sunflower') }
+  }
+  return { group, update, treeSpots, setSeason }
 }

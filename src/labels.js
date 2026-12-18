@@ -64,8 +64,18 @@ export function makeLabels() {
     list.push({ s, aspect: a.aspect, subS, subAspect, size: opts.size ?? 1, near: opts.near ?? 0.18, far: opts.far ?? 6, subNear: opts.subNear ?? 1.4, night: !!opts.night, group: opts.group || null })
   }
   // 正交相机下，精灵的大小是世界单位；除以缩放，屏幕上就一样大
-  function update(zoom, night = 0) {
+  const eye = new T.Vector3()
+  // view 是第三人称的透视相机：牌子只在附近出来，小小的，远近一样大；近的地方名字才显
+  function update(zoom, night = 0, view = null) {
     for (const l of list) {
+      if (view) {
+        const d = eye.copy(l.s.position).sub(view.position).length(), far = l.size > 1 ? 34 : l.size > 0.8 ? 60 : 9
+        const hide = (l.night && night < 0.5) || (l.group && off.has(l.group))
+        const f = hide ? 0 : 0.9 * Math.min(1, Math.max(0, (far - d) / (far * 0.3))) * Math.min(1, Math.max(0, (d - 2.2) / 1.5)), k = d * 0.034
+        l.s.scale.set(k * l.aspect, k, 1); l.s.material.opacity = f; l.s.visible = f > 0.02
+        if (l.subS) l.subS.visible = false
+        continue
+      }
       const h = l.size / zoom
       l.s.scale.set(h * l.aspect, h, 1)
       let fade = Math.min(1, Math.max(0, (zoom - l.near) / (l.near * 0.6))) * Math.min(1, Math.max(0, (l.far - zoom) / 1.5))

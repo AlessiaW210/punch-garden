@@ -455,7 +455,186 @@ def punch_poses():
         sym(s, 'upperarm', -70, -8, -18); sym(s, 'forearm', -5, 0, -70); sym(s, 'hand', 0, 0, -25)
         return s
 
-    return {'stand': stand, 'walk': walk, 'carry': carry, 'drag': drag, 'sit': sit, 'hug': hug, 'look_up': look_up, 'sleep': sleep, 'walk4': walk4, 'groom': groom}
+
+    # ---------------- 第七轮：自己玩的时候用的动作 ----------------
+    def run(t):
+        # 跑：身子前倾，腿甩得更开，两只胳膊往后飘一点
+        s = walk(t)
+        w = t * 2 * math.pi
+        s['lift'] = -0.02 + 0.05 * abs(math.sin(w))
+        s['hips'] = (22, 0, 6 * math.sin(w)); s['spine'] = (20, 0, -6 * math.sin(w)); s['neck'] = (-16, 0, 0); s['head'] = (-18, 0, 0)
+        for side, ph in (('L', 0.0), ('R', math.pi)):
+            u = math.sin(w + ph); swing = max(0.0, math.cos(w + ph))
+            s['thigh.' + side] = (-26 + 48 * u, -5 if side == 'L' else 5, 0)
+            s['shin.' + side] = (24 + 62 * swing, 0, 0)
+            s['upperarm.' + side] = (-20 - 48 * u, 8 if side == 'L' else -8, 0)
+            s['forearm.' + side] = (-62, 0, 0)
+        return s
+
+    def climb(t):
+        # 贴着山坡往上爬：两只手轮流往上够，腿一蹬一蹬
+        w = t * 2 * math.pi
+        s = {'lift': -0.06, 'hips': (24, 0, 5 * math.sin(w)), 'spine': (10, 0, -5 * math.sin(w)), 'neck': (-20, 0, 0), 'head': (-22, 0, 0), 'tail': (30, 0, 10 * math.sin(w))}
+        for side, ph in (('L', 0.0), ('R', math.pi)):
+            u = math.sin(w + ph); k = 1 if side == 'L' else -1
+            s['upperarm.' + side] = (-120 - 34 * u, -14 * k, 0); s['forearm.' + side] = (-30 + 20 * u, 0, 0); s['hand.' + side] = (-20, 0, 0)
+            s['thigh.' + side] = (-62 + 34 * u, -16 * k, 0); s['shin.' + side] = (70 - 30 * u, 0, 0); s['foot.' + side] = (-20, 0, 0)
+        return s
+
+    def throw(t):
+        # 扔雪球：右手往后抡，再甩出去
+        s = stand(t)
+        back = smooth(0.0, 0.35, t) * smooth(0.55, 0.42, t)
+        out = smooth(0.42, 0.55, t) * smooth(0.95, 0.7, t)
+        s['spine'] = (6 - 14 * back + 22 * out, 0, -22 * back + 20 * out)
+        s['upperarm.R'] = (-14 - 190 * back - 80 * out, 20 * back, 0); s['forearm.R'] = (-22 - 60 * back, 0, 0)
+        s['upperarm.L'] = (-40 * back - 10, -20 * back, 0)
+        return s
+
+    def cheer(t):
+        # 高兴得蹦起来，两只手举过头顶挥
+        w = t * 2 * math.pi * 2
+        s = stand(t)
+        s['lift'] = 0.09 * abs(math.sin(w)) - 0.01
+        s['spine'] = (0, 0, 6 * math.sin(w)); s['head'] = (-16, 0, 0)
+        sym(s, 'upperarm', 0, -140 - 14 * math.sin(w * 2), 0); sym(s, 'forearm', 0, -20, 0)
+        return s
+
+    def refuse(t):
+        # 说不：两只胳膊抱在胸前，头使劲左右摇，一只脚点地
+        w = t * 2 * math.pi
+        s = stand(t)
+        s['spine'] = (2, 0, 0); s['head'] = (-4, 0, 34 * math.sin(w * 3)); s['neck'] = (-2, 0, 10 * math.sin(w * 3))
+        sym(s, 'upperarm', -58, 6, -10); sym(s, 'forearm', -20, 0, -88)
+        s['foot.R'] = (-10 - 22 * max(0, math.sin(w * 4)), 0, 0)
+        return s
+
+    def stomp(t):
+        # 发火：两只拳头往下甩，两脚轮流跺地
+        w = t * 2 * math.pi * 2
+        s = stand(t)
+        s['lift'] = -0.02; s['spine'] = (22, 0, 8 * math.sin(w)); s['head'] = (2, 0, -10 * math.sin(w))
+        for side, ph in (('L', 0.0), ('R', math.pi)):
+            u = max(0, math.sin(w + ph)); k = 1 if side == 'L' else -1
+            s['thigh.' + side] = (-18 - 62 * u, -6 * k, 0); s['shin.' + side] = (28 + 50 * u, 0, 0)
+            s['upperarm.' + side] = (10 - 50 * u, -26 * k, 0); s['forearm.' + side] = (-30 - 40 * u, 0, 0)
+        return s
+
+    def flat():
+        # 仰面朝天躺着
+        return {'lift': -0.2, 'hips': (-88, 0, 0), 'spine': (-2, 0, 0), 'neck': (10, 0, 0), 'head': (8, 0, 0), 'tail': (70, 0, 0)}
+
+    def tantrum(t):
+        # 躺在地上打滚耍赖：手脚乱蹬
+        w = t * 2 * math.pi * 3
+        s = flat()
+        s['hips'] = (-88, 14 * math.sin(w / 3), 0); s['head'] = (6, 0, 20 * math.sin(w / 3))
+        for side, ph in (('L', 0.0), ('R', math.pi)):
+            u = math.sin(w + ph); k = 1 if side == 'L' else -1
+            s['thigh.' + side] = (-70 + 40 * u, -14 * k, 0); s['shin.' + side] = (60 - 40 * u, 0, 0)
+            s['upperarm.' + side] = (-80 - 45 * u, -30 * k, 0); s['forearm.' + side] = (-30, 0, 0)
+        return s
+
+    def sprawl(t):
+        # 喝醉了：四仰八叉地睡，肚子一起一伏，一条腿偶尔抽一下
+        b = math.sin(t * 2 * math.pi)
+        s = flat()
+        s['spine'] = (-2 + 3 * b, 0, 0); s['head'] = (4, 0, 24)
+        s['upperarm.L'] = (0, -96, 0); s['forearm.L'] = (0, -22, 0)
+        s['upperarm.R'] = (0, 116, 0); s['forearm.R'] = (0, 30, 0)
+        s['thigh.L'] = (-12, -44, 0); s['shin.L'] = (26, 0, 0)
+        s['thigh.R'] = (-34 - 6 * max(0, math.sin(t * 2 * math.pi * 3)), 40, 0); s['shin.R'] = (64, 0, 0)
+        return s
+
+    def eat(t):
+        # 坐着，两只手捧到嘴边，一口一口地啃
+        w = t * 2 * math.pi * 4
+        s = base_sit(t)
+        s['spine'] = (12, 0, 0); s['head'] = (2 + 5 * math.sin(w), 0, 0)
+        sym(s, 'upperarm', -74, 4, -8); sym(s, 'forearm', -62, 0, -34); sym(s, 'hand', -10, 0, 0)
+        return s
+
+    def drink(t):
+        # 仰头喝一大口：右手举杯，喝完抹抹嘴
+        up = smooth(0.1, 0.35, t) * smooth(0.8, 0.6, t)
+        s = base_sit(t)
+        s['spine'] = (12 - 16 * up, 0, 0); s['neck'] = (-4 - 12 * up, 0, 0); s['head'] = (-2 - 26 * up, 0, 0)
+        s['upperarm.R'] = (-60 - 34 * up, 4, 10); s['forearm.R'] = (-60 - 20 * up, 0, 34)
+        s['upperarm.L'] = (-34, 0, 0); s['forearm.L'] = (-50, 0, -10)
+        return s
+
+    def sour(t):
+        # 酸得缩成一团：肩膀耸起来，两只手捂着腮帮子，浑身哆嗦
+        w = t * 2 * math.pi * 10
+        s = stand(t)
+        s['lift'] = -0.05; s['spine'] = (20, 0, 4 * math.sin(w)); s['neck'] = (6, 0, 0); s['head'] = (10, 0, 9 * math.sin(w))
+        sym(s, 'upperarm', -96, 6, -10); sym(s, 'forearm', -70, 0, -16)
+        sym(s, 'thigh', -36, 4, 0); sym(s, 'shin', 56, 0, 0); sym(s, 'foot', -20, 0, 0)
+        return s
+
+    def count(t):
+        # 捉迷藏数数：两只手捂住眼睛
+        s = stand(t)
+        s['spine'] = (20, 0, 0); s['neck'] = (6, 0, 0); s['head'] = (14, 0, 5 * math.sin(t * 2 * math.pi * 2))
+        sym(s, 'upperarm', -108, 4, -14); sym(s, 'forearm', -66, 0, -30)
+        return s
+
+    def wrestle(t):
+        # 打闹：半蹲着，两只手往前推推搡搡
+        w = t * 2 * math.pi * 3
+        s = stand(t)
+        s['lift'] = -0.05 + 0.02 * math.sin(w * 2); s['hips'] = (16, 0, 10 * math.sin(w)); s['spine'] = (24, 0, -14 * math.sin(w)); s['head'] = (-18, 0, 8 * math.sin(w))
+        s['upperarm.L'] = (-84 - 24 * math.sin(w), -14, 0); s['forearm.L'] = (-30 + 22 * math.sin(w), 0, 0)
+        s['upperarm.R'] = (-84 + 24 * math.sin(w), 14, 0); s['forearm.R'] = (-30 - 22 * math.sin(w), 0, 0)
+        sym(s, 'thigh', -44, -14, 0); sym(s, 'shin', 56, 0, 0); sym(s, 'foot', -14, 0, 0)
+        return s
+
+    def feed(t):
+        # 把果子举到别人嘴边：踮起脚，右手往上往前送
+        b = math.sin(t * 2 * math.pi * 2)
+        s = stand(t)
+        s['lift'] = 0.01 + 0.015 * b; s['spine'] = (4, 0, 8); s['head'] = (-20, 0, 0)
+        s['upperarm.R'] = (-128 - 6 * b, 0, 8); s['forearm.R'] = (-14, 0, 0)
+        s['upperarm.L'] = (-30, -20, 0)
+        return s
+
+    def stir(t):
+        # 掌勺：右手握着勺子在锅里画圈，左手扶着锅沿
+        w = t * 2 * math.pi * 2
+        s = stand(t)
+        s['spine'] = (16 + 3 * math.sin(w), 0, 5 * math.cos(w)); s['head'] = (6, 0, 4 * math.sin(w))
+        s['upperarm.R'] = (-58 + 9 * math.sin(w), 0, 4 + 14 * math.cos(w)); s['forearm.R'] = (-34 - 9 * math.sin(w), 0, 10)
+        s['upperarm.L'] = (-52, -6, 0); s['forearm.L'] = (-34, 0, -10)
+        return s
+
+    def wave(t):
+        # 招手：一只手举高左右挥
+        w = t * 2 * math.pi * 3
+        s = stand(t)
+        s['head'] = (-12, 8, 0)
+        s['upperarm.R'] = (0, 138, 0); s['forearm.R'] = (0, 10 + 28 * math.sin(w), 0)
+        return s
+
+    def hold(t):
+        # 坐着把小猴子搂在怀里，轻轻左右摇，低头看它
+        b = math.sin(t * 2 * math.pi)
+        s = base_sit(t)
+        s['hips'] = (-8, 3 * b, 0); s['spine'] = (12, 2 * b, 0); s['neck'] = (10, 0, 0); s['head'] = (14, 4 * b, 0)
+        sym(s, 'upperarm', -56, -10, -10); sym(s, 'forearm', -30, 0, -58); sym(s, 'hand', 0, 0, -20)
+        return s
+
+    def stand_hug(t):
+        # 站着把奥兰搂在怀里，轻轻晃
+        b = math.sin(t * 2 * math.pi)
+        s = stand(t)
+        s['side'] = 0.01 * b; s['spine'] = (4 + b, 0, -3 * b); s['head'] = (2, 8, -6)
+        sym(s, 'upperarm', -70, -8, -18); sym(s, 'forearm', -5, 0, -70); sym(s, 'hand', 0, 0, -25)
+        return s
+
+    EXTRA = {'stand_hug': stand_hug, 'run': run, 'climb': climb, 'throw': throw, 'cheer': cheer, 'refuse': refuse, 'stomp': stomp, 'tantrum': tantrum, 'sprawl': sprawl,
+             'eat': eat, 'drink': drink, 'sour': sour, 'count': count, 'wrestle': wrestle, 'feed': feed, 'stir': stir, 'wave': wave, 'hold': hold}
+
+    return {'stand': stand, 'walk': walk, 'carry': carry, 'drag': drag, 'sit': sit, 'hug': hug, 'look_up': look_up, 'sleep': sleep, 'walk4': walk4, 'groom': groom, **EXTRA}
 
 
 # ---------------------------------------------------------------------------
@@ -687,6 +866,8 @@ only = [a for a in argv if a.startswith('macaque')]
 for mname, (S, hf, tint) in MACAQUES.items():
     def mpose():
         f = punch_poses()
-        return {k: f[k] for k in ('stand', 'walk', 'walk4', 'sit', 'groom', 'look_up', 'sleep')}
+        keep = ['stand', 'walk', 'walk4', 'sit', 'groom', 'look_up', 'sleep', 'eat', 'cheer', 'wave', 'drink', 'sprawl']
+        keep += ['run', 'count', 'wrestle', 'feed', 'throw'] if mname == 'macaque-kid' else ['hold', 'stir']
+        return {k: f[k] for k in keep}
     make(mname, lambda S=S, hf=hf, tint=tint, n=mname: build_punch(S, hf, tint, n), mpose, S)
 print('DONE')

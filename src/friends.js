@@ -107,12 +107,13 @@ export function makeFriends(scene, home) {
   let trailNext = 0, trailClock = 0
 
   const bez = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d }
-  function startFlight(to) {
-    const from = S.rest || restSpot(S.where), end = restSpot(to)
-    const y0 = walkY(from.x, from.z), y1 = walkY(end.x, end.z)
+  const high = (x, z) => S.heightOf ? S.heightOf(x, z) : walkY(x, z)
+  function startFlight(to, spot, dur) {
+    const from = S.rest || restSpot(S.where), end = spot || restSpot(to)
+    const y0 = high(from.x, from.z), y1 = high(end.x, end.z)
     const top = Math.max(y0, y1) + CLOUD_UP
     const d = Math.hypot(end.x - from.x, end.z - from.z)
-    S.fly = { from, end, y0, y1, top, t: 0, dur: 6 + d / 7, to }
+    S.fly = { from, end, y0, y1, top, t: 0, dur: dur || 6 + d / 7, to }
     S.where = 'flying'
     cloud.visible = true
     trail.visible = true
@@ -136,6 +137,11 @@ export function makeFriends(scene, home) {
       S.fading = 1
       S.fade = 0
       startWalk(treeToPlace(doorSpot(), 'village-east'), 'village-east')
+      return
+    }
+    if (S.where === 'free') {
+      // 刚才是玩家带着他走的：从现在站的地方叫一朵云，去一块地方，接着过自己的日子
+      startFlight(deep ? 'village-east' : PLACES[Math.floor(roll() * PLACES.length)].id)
       return
     }
     if (S.where === 'huaguo') {
@@ -179,6 +185,8 @@ export function makeFriends(scene, home) {
     const deep = hour >= 23 || hour < 5
     const dark = night >= 0.5
     let oranGoal = ORAN.hug
+    const steered = S.control && S.where !== 'flying'
+    if (!S.control && pair.rotation.x) pair.rotation.x = pair.rotation.z = 0
 
     // 进出树门：慢慢变小消失，或者慢慢出现
     if (S.fading) {
@@ -187,7 +195,8 @@ export function makeFriends(scene, home) {
     }
 
     S.dark = dark
-    if (S.where === 'flying') {
+    if (steered) oranGoal = S.control(dt, night) || ORAN.hug      // 玩家带着他走（player.js）
+    else if (S.where === 'flying') {
       // 先在原地升起一点，再沿一条弯弯的弧线飞过去，最后慢慢落下
       const F = S.fly
       F.t += dt / F.dur
@@ -213,10 +222,11 @@ export function makeFriends(scene, home) {
       trailMat.opacity = 0.35 * Math.min(1, (1 - t) * 4)
       if (t >= 1) {
         S.where = F.to
-        S.rest = restSpot(F.to)
+        S.rest = F.end
         S.wait = F.to === 'huaguo' ? REST.day * 1.3 : REST.day
         cloud.visible = false
         trail.visible = false
+        if (S.landed) S.landed(F.end)
       }
     } else if (S.where === 'walking') {
       const at = advance(SPEED * dt * (S.fading < 0 ? 0 : 1))
@@ -243,7 +253,7 @@ export function makeFriends(scene, home) {
         turnTo(home.seatTurn, dt, 20)
       } else {
         const r = S.rest || restSpot(S.where)
-        pair.position.set(r.x, walkY(r.x, r.z), r.z)
+        pair.position.set(r.x, high(r.x, r.z), r.z)
         turnTo(r.turn, dt, 3)
       }
       const sleeping = S.where === 'leaf' && deep
@@ -264,7 +274,7 @@ export function makeFriends(scene, home) {
     }
 
     // 奥兰的位置慢慢挪到该在的地方（怀里、旁边、并排）
-    const o = S.oranAt, g = oranGoal, k = Math.min(1, dt * 2.5)
+    const o = S.oranAt, g = oranGoal, k = g.snap ? 1 : Math.min(1, dt * (steered ? 7 : 2.5))
     for (let i = 0; i < 3; i++) o.pos[i] += (g.pos[i] - o.pos[i]) * k
     o.turn += (g.turn - o.turn) * k
     o.scale += (g.scale - o.scale) * k
@@ -277,5 +287,5 @@ export function makeFriends(scene, home) {
     O.mixer.update(dt)
   }
 
-  return { group: pair, update, state: S }
+  return { group: pair, update, state: S, fly: startFlight, door: home.door }
 }

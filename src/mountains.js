@@ -109,12 +109,19 @@ function fallMaterial(wide = false) {
     fragmentShader: `uniform float time; varying vec2 vUv;
       float h(float n){ return fract(sin(n) * 43758.5453); }
       void main(){
-        float cols = ${wide ? '70.0' : '9.0'};
-        float c = floor(vUv.x * cols), r = h(c);
-        float flow = fract(vUv.y * (1.5 + r) + time * (1.0 + 0.6 * r) + r * 5.0);
+        // 第七轮：近看不再是一根根硬条。粗细两层水线，边上柔着过渡，越往下越散
+        float cols = ${wide ? '54.0' : '9.0'}, flow = 0.0;
+        for (int k = 0; k < 2; k++) {
+          float u = vUv.x * cols * (k == 0 ? 1.0 : 2.7) + 0.25 * sin(vUv.y * 9.0 + float(k) * 2.0), c = floor(u), f = fract(u);
+          for (int e = 0; e < 2; e++) {
+            float r = h(c + float(e) + float(k) * 91.0), w = e == 0 ? 1.0 - smoothstep(0.0, 1.0, f) : smoothstep(0.0, 1.0, f);
+            float p = fract(vUv.y * (1.2 + r) + time * (0.7 + 0.5 * r) + r * 5.0);
+            flow += w * smoothstep(0.0, 0.55, p) * smoothstep(1.0, 0.6, p) * (0.35 + 0.65 * r) * (k == 0 ? 0.62 : 0.5);
+          }
+        }
         float edge = smoothstep(0.0, ${wide ? '0.06' : '0.2'}, vUv.x) * smoothstep(1.0, ${wide ? '0.94' : '0.8'}, vUv.x);
-        float a = edge * (${wide ? '0.3' : '0.45'} + 0.4 * smoothstep(0.3, 1.0, flow)) * smoothstep(0.0, 0.08, vUv.y);
-        vec3 col = mix(vec3(0.78, 0.92, 0.98), vec3(1.0), smoothstep(0.5, 1.0, flow));
+        float a = edge * (${wide ? '0.3' : '0.45'} + 0.4 * smoothstep(0.12, 0.75, flow)) * smoothstep(0.0, 0.08, vUv.y);
+        vec3 col = mix(vec3(0.78, 0.92, 0.98), vec3(1.0), smoothstep(0.2, 0.75, flow));
         // 底下水汽里一点七彩
         float low = smoothstep(0.25, 0.0, vUv.y);
         col = mix(col, 0.75 + 0.25 * cos(6.28 * (vUv.x * 2.0 + vec3(0.0, 0.33, 0.67))), low * 0.35);
@@ -130,6 +137,9 @@ export function makeMountains(grain) {
   const K = new Kit(), Glow = new Kit()
   const treeSpots = [], monkeySpots = [], labels = []
   const falls = []
+  // 能爬上去的大石头 [x, y, z, 横, 高, 纵]，和悬在空中的桥板、站台（第七轮：Punch 自己走的时候用）
+  const bumps = [], decks = []
+  const rock = (...a) => { bumps.push([a[2], a[3], a[4], a[5], a[6], a[7]]); K.put(...a) }
   const fallMat = fallMaterial(), curtainMat = fallMaterial(true)
   const pondMat = new T.MeshPhongMaterial({ color: GARDEN.water, shininess: 80, specular: 0x9fc8d8 })
 
@@ -149,7 +159,7 @@ export function makeMountains(grain) {
     const crag = [[0, 0, 3.4, 3.0], [2.4, 1.2, 2.3, 2.0], [-2.1, 1.6, 2.6, 1.8], [0.8, -2.4, 2.2, 1.6], [-1.4, -1.8, 1.8, 1.4], [0.4, 0.6, 1.9, 4.4]]
     for (const [u, v, r, lift] of crag) {
       const x = H.x + u, z = H.z + v
-      K.put(boulder(draw), 0xffffff, x, top + lift, z, r, r * 0.8, r * 0.9, draw() * 6)
+      rock(boulder(draw), 0xffffff, x, top + lift, z, r, r * 0.8, r * 0.9, draw() * 6)
       peaks.push([x, z, r])
     }
     H.peakY = top + 4.4 + 1.9 * 0.8
@@ -165,8 +175,8 @@ export function makeMountains(grain) {
       const toward = (x - H.x) * dir.x + (z - H.z) * dir.z
       if (toward > H.r * 0.45) continue
       const r = 0.9 + draw() * 1.0, y = islandY(x, z) - 0.2
-      K.put(boulder(draw), 0xffffff, x, y + r * 0.3, z, r * 1.3, r, r * 1.1, draw() * 6)
-      K.put(boulder(draw), 0xffffff, x + r * 0.9, y, z + r * 0.4, r * 0.7, r * 0.55, r * 0.7, draw() * 6)
+      rock(boulder(draw), 0xffffff, x, y + r * 0.3, z, r * 1.3, r, r * 1.1, draw() * 6)
+      rock(boulder(draw), 0xffffff, x + r * 0.9, y, z + r * 0.4, r * 0.7, r * 0.55, r * 0.7, draw() * 6)
       peaks.push([x, z, r * 1.3])
       treeSpots.push({ kind: draw() < 0.5 ? 'pine' : 'peach', x: x - r * 0.6, y: islandY(x - r * 0.6, z), z: z - r * 0.5, s: 0.7, turn: draw() * 6 })
       monkeySpots.push({ species: 'macaque', x, y: y + r * 1.05, z, turn: Math.atan2(dir.x, dir.z) })
@@ -314,7 +324,7 @@ export function makeMountains(grain) {
           if (!free(x, z, 1)) continue
           const r = 0.5 + draw() * 0.6
           if (m.theme === 'danxia') { K.put(G.box, [0xc8644a, 0xd8805a, 0xb85a40][k % 3], x, islandY(x, z) + 0.1, z, r * 1.8, 0.26, r * 1.2, a); if (k % 3 === 0) K.put(G.box, 0xe6a07a, x, islandY(x, z) + 0.33, z, r * 1.1, 0.22, r * 0.8, a + 0.4) }
-          else K.put(boulder(draw), 0xffffff, x, islandY(x, z) + r * 0.2, z, r * 1.2, r * 0.8, r, draw() * 6)
+          else rock(boulder(draw), 0xffffff, x, islandY(x, z) + r * 0.2, z, r * 1.2, r * 0.8, r, draw() * 6)
         }
         if (m.theme === 'mesa') falls.push({ m, a: Math.atan2(-m.z, -m.x) })
         break
@@ -324,7 +334,7 @@ export function makeMountains(grain) {
         for (let k = 0; k < 7; k++) {
           const a = draw() * 6.28, d = m.r * (0.15 + draw() * 0.35)
           const x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d, r = 0.5 + draw() * 0.5
-          K.put(boulder(draw), 0xffffff, x, islandY(x, z), z, r, r * 0.7, r, draw() * 6)
+          rock(boulder(draw), 0xffffff, x, islandY(x, z), z, r, r * 0.7, r, draw() * 6)
           K.put(G.ball, 0xf4f6fb, x, islandY(x, z) + r * 0.55, z, r * 0.8, r * 0.3, r * 0.8)
         }
         break
@@ -335,6 +345,7 @@ export function makeMountains(grain) {
         const n = Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.32)
         const sag = 1.4, ang = Math.atan2(B.x - A.x, B.z - A.z)
         const pt = t => [A.x + (B.x - A.x) * t, A.y + 0.9 + (B.y - A.y) * t - 4 * sag * t * (1 - t), A.z + (B.z - A.z) * t]
+        decks.push({ ax: A.x, az: A.z, bx: B.x, bz: B.z, half: 0.5, y: t => pt(t)[1] + 0.04 })
         for (let k = 0; k <= n; k++) {
           const [x, y, z] = pt(k / n)
           K.put(G.box, k % 2 ? 0xb8864e : 0xa8764a, x, y, z, 0.9, 0.06, 0.24, ang)
@@ -428,7 +439,9 @@ export function makeMountains(grain) {
         const y = (E.y ?? islandY(E.x, E.z))
         K.put(G.box, 0xd8c8a8, E.x, y + 0.15, E.z, 1.4, 0.3, 1.4, ang)
         for (const [u, v] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) K.put(G.cyl8, 0x7a5434, E.x + Math.cos(ang) * u + Math.sin(ang) * v, y + 1.1, E.z - Math.sin(ang) * u + Math.cos(ang) * v, 0.07, 1.8, 0.07)
+        K.put(G.cyl8, 0xa89a84, E.x, y - 0.7, E.z, 0.62, 1.5, 0.62, ang); for (let q = 0; q < 6; q++) K.put(G.ball, q % 2 ? 0x9a8c78 : 0xb0a28c, E.x + Math.sin(q * 1.05) * 0.6, y - 0.35 - 0.12 * (q % 3), E.z + Math.cos(q * 1.05) * 0.6, 0.4, 0.42, 0.4, q)
         K.put(G.cone, 0xc8644a, E.x, y + 2.3, E.z, 1.1, 0.7, 1.1, ang + Math.PI / 4)
+        decks.push({ x: E.x, z: E.z, r: 0.95, top: y + 0.3 })
         return new T.Vector3(E.x, y + 1.9, E.z)
       })
       const sag = Math.min(3, L * 0.06)
@@ -439,7 +452,8 @@ export function makeMountains(grain) {
         const p0 = pt(k / n, sd), p1 = pt((k + 1) / n, sd)
         K.beam(0x4a4440, p0.toArray(), p1.toArray(), 0.025)
       }
-      ropes.push({ pt, cars: Math.max(2, Math.round(L / 9)), speed: 0.9 / L, ang })
+      const nameOf = E => E.theme ? MOUNTAIN_THEMES.find(q => q.id === E.theme).name : '花果山'
+      ropes.push({ pt, cars: Math.max(2, Math.round(L / 9)), speed: 0.9 / L, ang, L, ends: [a, b].map((E, i) => ({ x: E.x, z: E.z, y: ends[i].y - 1.6, name: nameOf(E) })) })
     }
   }
   // 吊厢：圆圆的小房子，彩色的壳，大窗户，顶上一个挂钩
@@ -473,6 +487,7 @@ export function makeMountains(grain) {
       pts.push(new T.Vector3(x, islandY(x, z) + 0.45 + 0.4 * Math.sin(t * Math.PI), z))
     }
     const curve = new T.CatmullRomCurve3(pts)
+    sl.curve = curve
     const tube = new T.Mesh(new T.TubeGeometry(curve, 160, 0.3, 10, false), new T.MeshLambertMaterial({ color: sl.color }))
     tube.castShadow = true
     group.add(tube)
@@ -573,5 +588,5 @@ export function makeMountains(grain) {
     moteMat.size = Math.max(3, 0.22 * pixelsPerUnit)
     moteMat.opacity = 0.45 + 0.4 * night + 0.15 * Math.sin(t * 2)
   }
-  return { group, update, treeSpots, monkeySpots, labels }
+  return { group, update, treeSpots, monkeySpots, labels, bumps, decks, ropes, slides, carGeo, pool, cliffBase, cliffH }
 }

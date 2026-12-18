@@ -147,10 +147,10 @@ export function makeWindmill(scene, grain) {
     })
   })
 
-  let angle = 0
+  let angle = 0, rush = 1
   const hub = new T.Vector3(0, HUB, 4.4)
   function update(dt) {
-    angle += dt * SPEED
+    angle += dt * SPEED * rush
     rotor.rotation.z = -angle
     for (const c of cabins) {
       const a = c.phase + angle
@@ -161,5 +161,8 @@ export function makeWindmill(scene, grain) {
     for (const m of riders) m.update(dt)
   }
   update(0)
-  return { group, update }
+  // 给 Punch 留的两个空舱都在叶尖；rush 是转得快慢（来接他的时候快一点）
+  const free = cabins.filter((c, i) => i % 4 === 3)
+  const low = c => { const a = (c.phase + angle) % (Math.PI * 2); return Math.PI - a }   // 离最低点还差多少角度（0 就是正停在平台上）
+  return { group, update, free, low, deck: new T.Vector3(0, deckY + 0.1, deckZ), setRush: k => { rush = k } }
 }
