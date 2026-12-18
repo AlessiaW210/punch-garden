@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Punch 的空中花园</title>
+<meta name="claude:search" content="一座童话微缩风格的三维空中花园小岛，中间是一棵巨大的香蕉神树，四周是山、湖、村子、乐园和一座彩色大风车，小猴子们在岛上生活。可以拖动转视角、切换春夏秋冬和白天黑夜、去各个地点看看。像一个会自己过日子的微缩沙盘模型。">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c6d2; font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #panel { position: fixed; left: 16px; top: 16px; display: flex; flex-direction: column; gap: 8px;
+    background: rgba(255, 250, 240, 0.78); border-radius: 14px; padding: 12px 14px; color: #4a3b2a;
+    box-shadow: 0 4px 18px rgba(40, 30, 20, 0.15); backdrop-filter: blur(6px); font-size: 13px; }
+  #panel h1 { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row span { width: 34px; color: #7a6a55; }
+  button { border: 0; border-radius: 8px; padding: 5px 10px; background: #efe5d2; color: #4a3b2a; cursor: pointer; font: inherit; }
+  button.on { background: #7a9a3e; color: #fffbea; }
+  .label { color: #7a6a55; margin-top: 4px; }
+  #clock { font-size: 13px; color: #5a4a36; font-variant-numeric: tabular-nums; }
+  #hour { width: 100%; accent-color: #7a9a3e; }
+  #places { display: flex; flex-wrap: wrap; gap: 5px; max-width: 250px; }
+  #leaves { display: flex; flex-wrap: wrap; gap: 5px; max-width: 230px; }
+  button.leaf { border-left: 4px solid var(--glow); }
+  button.leaf.on { background: var(--glow); color: #3a2c1c; }
+  #card { position: fixed; right: 18px; bottom: 18px; max-width: 300px; padding: 14px 16px; border-radius: 14px;
+    background: rgba(255, 250, 240, 0.85); color: #4a3b2a; box-shadow: 0 0 0 2px var(--glow), 0 6px 24px rgba(40, 30, 20, 0.2);
+    opacity: 0; transform: translateY(10px); transition: opacity .35s, transform .35s; pointer-events: none; }
+  #card.open { opacity: 1; transform: none; }
+  #card h2 { margin: 0 0 6px; font-size: 16px; }
+  #card p { margin: 0; font-size: 13px; line-height: 1.6; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="panel">
+  <h1>Punch 的空中花园 · 香蕉神树</h1>
+  <div id="clock">春</div>
+  <input id="hour" type="range" min="0" max="23.99" step="0.05" value="7.5">
+  <div class="row"><span>时间</span><button data-speed="pause">停</button><button data-speed="slow" class="on">慢慢过</button><button data-speed="fast">快快过</button></div>
+  <div class="row"><span>四季</span><button data-season="spring">春</button><button data-season="summer">夏</button><button data-season="autumn">秋</button><button data-season="winter">冬</button></div>
+  <div class="row"><span>转动</span><button id="spin" class="on">转</button></div>
+  <div class="row"><span>比例</span><button id="punch" class="on">Punch</button></div>
+  <div class="row"><span>星图</span><button data-stars="off">关</button><button data-stars="lines" class="on">星座连线</button><button data-stars="names">连线和名字</button></div>
+  <div class="label">去哪里</div>
+  <div id="places"><button id="tour">三层推进</button><button id="follow">跟着 Punch 和奥兰</button></div>
+  <div class="label">神奇的叶子（点一片，它会长大）</div>
+  <div id="leaves"></div>
+</div>
+<div id="card"><h2></h2><p></p></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

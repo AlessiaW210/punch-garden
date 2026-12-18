@@ -1,0 +1,5 @@
+# Punch 的参考照片只用来建模，不上传
+参考/
+.DS_Store
+__pycache__/
+*.blend1
