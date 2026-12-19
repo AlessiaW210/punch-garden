@@ -20,7 +20,7 @@ import {
   foodHall, swingHouse, swingFrame, bathHouse, pool, starTower, starDeck, fruitBarn, windmillTower, snowLodge, placeFrame, STYLE,
 } from './houses.js'
 import { HOUSE, COLOR, PLACE_STYLE as PS, GARDEN, MORANDI } from './palette.js'
-import { rainbowMarket, fruitTower, openStall, fruitGrid, slideTower as bigSlides, wavePool, lounger, telescope, mansionRing, mansionSky, MANSIONS, SYMBOLS,
+import { rainbowMarket, fruitTower, openStall, fruitGrid, slideTower as bigSlides, wavePool, poolClock, poolBedMaterial, poolWaterMaterial, lounger, telescope, mansionRing, mansionSky, MANSIONS, SYMBOLS,
   stolenFruit, hideout, snowMonkeys, snowMum, snowPunch, snowWaver, snowSitter } from './wonders.js'
 import { PLACES } from './layout.js'
 import { islandY } from './island.js'
@@ -308,8 +308,8 @@ function slideTower(S, W) {
 }
 
 function splashPad(S, W) {
-  S.put(G.cyl, HOUSE.water, 0, 0.04, 0, 1.4, 0.06, 1.4)
-  S.put(G.cyl, 0xffffff, 0, 0.03, 0, 1.5, 0.04, 1.5)
+  S.put(G.cyl, 0xffffff, 0, 0.02, 0, 1.5, 0.04, 1.5)
+  for (let i = 0; i < 24; i++) S.put(new T.TorusGeometry(1.43, 0.085, 8, 3, Math.PI / 12), i % 2 ? 0xffffff : 0x5cc4e4, 0, 0.1, 0, 1, 1, 1, i * Math.PI / 12, Math.PI / 2)
   for (let i = 0; i < 3; i++) {
     const a = i * 2.1
     S.put(G.ball, PS.rubber, Math.sin(a) * 0.7, 0.13, Math.cos(a) * 0.7, 0.12, 0.09, 0.15, a)
@@ -378,6 +378,7 @@ export function makePlaces(grain, labels) {
   const S = new Kit(), W = new Kit()
   const group = new T.Group()
   const movers = [], treeSpots = [], steams = [], aromas = [], ticks = [], monkeySpots = []
+  const pools = []
   const swings = []        // 秋千的转轴，Punch 荡秋千时坐在上面
   let sky = null
 
@@ -524,15 +525,17 @@ export function makePlaces(grain, labels) {
       // 造浪池：深的那头朝外，浪一排排推向靠场地中间的沙滩
       const pf = at(1.04, 5.9, 0.17)
       S.frame = pf; W.frame = pf
-      const wp = wavePool(S, W)
+      const wp = wavePool(S, W, grain)
       S.frame = new T.Matrix4(); W.frame = S.frame
-      wp.mesh.applyMatrix4(pf)
-      group.add(wp.mesh)
-      ticks.push(t => wp.update(t))
+      wp.group.applyMatrix4(pf); group.add(wp.group)
+      const back9 = pf.clone().invert(), v9 = new T.Vector3(), y9 = new T.Vector3().setFromMatrixPosition(pf).y, ask9 = (f, x, z) => { v9.set(x, y9, z).applyMatrix4(back9); const r = f(v9.x, v9.z); return r === null ? null : y9 + r }
+      pools.push({ bed: (x, z) => ask9(wp.bed, x, z), level: (x, z) => ask9(wp.level, x, z) })
+      ticks.push((t, n) => { poolClock(t, 1 - 0.75 * (n || 0)); wp.update(t) })
       labels.add('造浪池', null, world(1.04, 5.9).setY(y0 + 2.4), { size: 0.78, near: 2.4, far: 99 })
       here(2.2, -6.4, 0, () => bigSlides(S, W, [-2.76, 3.25]), '超级滑梯塔', 8.6)
       here(-7.0, -2.6, 1.22, () => bathHouse(S, W, draw), '更衣亭')
       here(-5.75, 4.8, 2.27, () => splashPad(S, W), '小鸭池')
+      { const g9 = new T.Group(), bed9 = new T.Mesh(new T.CircleGeometry(1.36, 40).rotateX(-Math.PI / 2), poolBedMaterial()), top9 = new T.Mesh(new T.CircleGeometry(1.36, 40).rotateX(-Math.PI / 2), poolWaterMaterial(0, 0)); bed9.geometry.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(bed9.geometry.attributes.position.count * 3).fill(1), 3)); bed9.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 2.2 }); bed9.position.y = 0.045; top9.position.y = 0.13; top9.renderOrder = 3; g9.add(bed9, top9); g9.applyMatrix4(at(-5.75, 4.8, 2.27)); group.add(g9) }
     }
     if (p.id === 'stars') {
       // 中间一块圆木台，两张豪华大躺椅并排，头朝外，躺下正好看星星；旁边一架黄铜大望远镜
@@ -593,7 +596,7 @@ export function makePlaces(grain, labels) {
       const c = world(0, 0)
       sky = mansionSky(c.x, y0, c.z)
       group.add(sky.group)
-      for (const l of sky.labelsAt) labels.add(l.name, null, l.at, { size: 0.75, near: 0.45, far: 99, night: true, group: 'mansions' })
+      for (const l of sky.labelsAt) labels.add(l.name, null, l.at, { size: l.big ? 1.25 : 0.8, near: 0.3, far: 99, night: true, group: 'mansions' })
     }
     if (p.id === 'orchard') {
       here(3.0, 5.2, -2.62, () => windmillTower(S), '风车')
@@ -726,7 +729,7 @@ export function makePlaces(grain, labels) {
   let t = 0
   function update(dt, night, pixelsPerUnit) {
     t += dt
-    for (const f of ticks) f(t)
+    for (const f of ticks) f(t, night)
     if (sky) sky.update(t, night)
     const aa = ag.attributes.position
     aromaSeeds.forEach(([s, p, a], i) => {
@@ -745,5 +748,5 @@ export function makePlaces(grain, labels) {
     pa.needsUpdate = true
     steamMat.size = 0.6 * pixelsPerUnit
   }
-  return { group, update, treeSpots, monkeySpots, swings, solidGeometry: solidMesh.geometry, setStarLayer: k => sky && sky.setLayer(k), setStarBoost: b => sky && sky.setBoost(b) }
+  return { group, update, treeSpots, monkeySpots, swings, pools, solidGeometry: solidMesh.geometry, setStarLayer: k => sky && sky.setLayer(k), setStarNear: v => sky && sky.setNear(v), setStarBoost: b => sky && sky.setBoost(b) }
 }

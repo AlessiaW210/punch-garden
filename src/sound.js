@@ -2,7 +2,7 @@
 //   夏天的夜里和水田边：一只起头，一片跟着的蛙声；冬天火塘边：柴火噼啪；水帘洞：水声；平时：很轻的风。
 // 这个文件是自己新写的。
 export function makeSound() {
-  let ac = null, on = false, wind, water, out, next = 0, pop = 0, chorus = 0
+  let ac = null, on = false, wind, water, rain, out, next = 0, pop = 0, chorus = 0
   function noise(freq, q) {
     const len = ac.sampleRate * 3, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0)
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
@@ -30,7 +30,7 @@ export function makeSound() {
   }
   function set(v) {
     on = v
-    if (on && !ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.connect(ac.destination); wind = noise(320, 0.6); water = noise(900, 0.4) }
+    if (on && !ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.connect(ac.destination); wind = noise(320, 0.6); water = noise(900, 0.4); rain = noise(2600, 0.25) }
     if (!ac) return
     if (on) ac.resume()
     out.gain.setTargetAtTime(on ? 0.7 : 0, ac.currentTime, 0.2)
@@ -40,6 +40,7 @@ export function makeSound() {
     if (!on || !ac) return
     wind.gain.setTargetAtTime(0.018 + (season === 'winter' ? 0.03 : season === 'autumn' ? 0.022 : 0), ac.currentTime, 0.8)
     water.gain.setTargetAtTime(0.12 * near.fall, ac.currentTime, 0.5)
+    rain.gain.setTargetAtTime(0.1 * (near.rain || 0), ac.currentTime, 0.8)
     chorus = Math.max(0, chorus - dt); next -= dt; pop -= dt
     const full = Math.max(chorus > 0 ? 1 : 0, season === 'summer' ? Math.max(0.15 + 0.5 * night, near.field) : 0)
     if (next <= 0 && full > 0) { next = 0.1 + Math.random() * (1.6 - 1.35 * full); croak(0.05 + 0.1 * full * Math.random()) }

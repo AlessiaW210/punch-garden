@@ -23,7 +23,7 @@ function chefHat() {
   K.put(G.ball, 0xffffff, 0, 0.24, 0, 0.14)
   return K.mesh(new T.MeshLambertMaterial({ vertexColors: true }))
 }
-function strawHat() {
+export function strawHat() {
   const K = new Kit()
   K.put(G.cone, 0xd8b860, 0, 0.05, 0, 0.42, 0.2, 0.42)
   K.put(G.cyl, 0xc8a450, 0, -0.04, 0, 0.44, 0.02, 0.44)

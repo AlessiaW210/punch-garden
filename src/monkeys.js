@@ -63,10 +63,46 @@ function build(sp) {
   return K.mesh(null).geometry
 }
 
+export const monkeyGeo = sp => build(SPECIES[sp])
+
+/** 四脚着地走路的样子（第九轮）：四条腿各是一段，带着自己的转轴，走路时在着色器里前后摆，不用一蹦一蹦地挪。 */
+export function walkGeo(name) {
+  const sp = SPECIES[name], K = new Kit(), f = sp.fur, s = sp.big ?? 1, tags = []
+  const tag = (t, fn) => { const n = K.parts.length; fn(); for (let i = n; i < K.parts.length; i++) tags[i] = t }
+  K.frame = new T.Matrix4().makeScale(s, s, s)
+  const still = [0, 0, 0, 0]
+  tag(still, () => {
+    K.put(G.ball, f, 0, 0.215, -0.05, 0.095, 0.092, 0.125); K.put(G.ball, f, 0, 0.225, 0.075, 0.088, 0.085, 0.1); K.put(G.ball, sp.belly, 0, 0.185, 0.02, 0.07, 0.06, 0.13)
+    if (sp.cape) K.put(G.ball, shade(f, 1.1), 0, 0.27, 0.03, 0.1, 0.05, 0.12)
+  })
+  tag([0.16, 0, 0.26, 0.14], () => {
+    const y = 0.31, z = 0.185
+    K.put(G.ball, sp.whiteHead ? sp.cap : f, 0, y, z, 0.092, 0.088, 0.088); if (sp.cap && !sp.whiteHead) K.put(G.ball, sp.cap, 0, y + 0.046, z - 0.01, 0.075, 0.045, 0.075)
+    K.put(G.ball, sp.face, 0, y - 0.012, z + 0.06, 0.06, 0.062, 0.038); if (sp.muzzle) K.put(G.ball, sp.muzzle, 0, y - 0.035, z + 0.09, 0.028, 0.023, 0.023); if (sp.nose) K.put(G.ball, MONKEY.nose, 0, y - 0.03, z + 0.11, 0.026, 0.042, 0.028)
+    for (const x of [-1, 1]) { K.put(G.ball, MONKEY.eye, x * 0.024, y + 0.01, z + 0.094, 0.012); K.put(G.ball, sp.whiteHead ? sp.cap : shade(sp.face, 0.9), x * 0.088, y + 0.01, z, 0.02, 0.028, 0.014) }
+  })
+  for (const x of [-1, 1]) {
+    tag([1, x > 0 ? 0 : Math.PI, 0.22, 0.11], () => { K.beam(sp.arms ?? f, [x * 0.062, 0.23, 0.11], [x * 0.068, 0.12, 0.1], 0.032); K.beam(sp.arms ?? f, [x * 0.068, 0.12, 0.1], [x * 0.066, 0.025, 0.125], 0.025); K.put(G.ball, MONKEY.hand, x * 0.066, 0.02, 0.14, 0.028, 0.018, 0.036) })
+    tag([1, x > 0 ? Math.PI : 0, 0.21, -0.12], () => { K.beam(sp.legs ?? f, [x * 0.064, 0.22, -0.12], [x * 0.076, 0.12, -0.085], 0.042); K.beam(sp.legs ?? f, [x * 0.076, 0.12, -0.085], [x * 0.07, 0.025, -0.13], 0.027); K.put(G.ball, MONKEY.hand, x * 0.07, 0.02, -0.11, 0.028, 0.018, 0.042) })
+  }
+  if (sp.tail > 0) tag([0.3, 1, 0.26, -0.16], () => { let p = [0, 0.26, -0.16]; for (let i = 1; i <= 6; i++) { const t = i / 6, L = sp.tail * 0.62, q = sp.curl ? [0, 0.26 + 0.17 * Math.sin(t * 3.4), -0.16 - L * Math.sin(t * 2)] : [0, 0.26 + 0.09 * Math.sin(t * 2.6), -0.16 - t * L]; K.beam(f, p, q, 0.019 * (1 - t * 0.4)); p = q } })
+  const at = []
+  K.parts.forEach((p, i) => { const t = tags[i]; for (let k = 0; k < p[0].attributes.position.count; k++) at.push(t[0], t[1], t[2] * s, t[3] * s) })
+  const g = K.mesh(null).geometry; g.setAttribute('limb', new T.Float32BufferAttribute(at, 4)); return g
+}
+/** 让材质会摆腿：每只猴子一个 gait（走到第几步、摆多大）。 */
+export function gaitMaterial(grain) {
+  const m = new T.MeshLambertMaterial({ vertexColors: true })
+  m.onBeforeCompile = s => { s.vertexShader = 'attribute vec4 limb; attribute vec2 gait;\n' + s.vertexShader.replace('#include <project_vertex>', `{ float a = gait.y * limb.x * sin(gait.x + limb.y), c = cos(a), n = sin(a); vec2 d = transformed.yz - limb.zw; transformed.yz = limb.zw + vec2(c * d.x - n * d.y, n * d.x + c * d.y); }
+  #include <project_vertex>`) }
+  grain.apply(m, 'live'); m.customProgramCacheKey = () => 'grain-leaf-gait'
+  return m
+}
+
 /** spots: [{ species, x, y, z, turn }] */
 export function makeMonkeys(grain, spots) {
   const group = new T.Group()
-  const mat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'leaf')
+  const mat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'live')
   const bySp = {}
   for (const s of spots) (bySp[s.species] ||= []).push(s)
   const herds = []
@@ -85,17 +121,20 @@ export function makeMonkeys(grain, spots) {
     for (const { mesh, list } of herds) {
       list.forEach((s, i) => {
         // 看不见的远处就不动了，省力气
-        if (i > 0 && t > 0.1 && Math.abs(s.x - focus.x) + Math.abs(s.z - focus.z) > reach) return
+        if (!s.held && i > 0 && t > 0.1 && Math.abs(s.x - focus.x) + Math.abs(s.z - focus.z) > reach) return
         const k = t * s.rate + s.phase
         const look = 0.5 * Math.sin(k * 0.37) + 0.25 * Math.sin(k * 0.91)
         e.set(0.08 * Math.max(0, Math.sin(k * 1.3)), s.turn + look, 0.05 * Math.sin(k * 0.6))
-        const hop = s.play ? 0.28 * Math.abs(Math.sin(k * 2.6)) : 0.01 * Math.max(0, Math.sin(k * 2.1))
-        m.compose(at.set(s.x, s.y + hop, s.z), q.setFromEuler(e), sc)
+        // 第九轮：玩耍的猴子大多坐着摇摇晃晃，高兴了才轻轻跳两三下，不再从早跳到晚
+        const glad = s.play ? Math.max(0, Math.sin(k * 0.45 + s.phase) - 0.72) / 0.28 : 0
+        const hop = 0.09 * glad * Math.abs(Math.sin(t * 5.2 + s.phase)) + 0.01 * Math.max(0, Math.sin(k * 2.1))
+        if (s.held) { e.set(s.held.tip || 0, s.held.turn, 0); m.compose(at.set(s.held.x, s.held.y, s.held.z), q.setFromEuler(e), sc) }
+        else m.compose(at.set(s.x, s.y + hop, s.z), q.setFromEuler(e), sc)
         mesh.setMatrixAt(i, m)
       })
       mesh.instanceMatrix.needsUpdate = true
     }
   }
   update(0.01, { x: 0, z: 0 }, 1e9)
-  return { group, update }
+  return { group, update, spots }
 }

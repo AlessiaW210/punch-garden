@@ -6,6 +6,7 @@ import * as T from 'three'
 import { Batch, rng, smooth } from './kit/tools.js'
 import { COLOR, SEASONS } from './palette.js'
 import { SIZE } from './scale.js'
+import { meadowAt } from './meadows.js'
 import { LAYOUT, PLACES, MOUNTAINS, HUAGUO, LAKES, RIVER_LINES, SEA_TURN, pathDist, placeDist, baseLift, coastR, riverDist, riverNearest, lakeDist } from './layout.js'
 
 const R = LAYOUT.island
@@ -134,8 +135,44 @@ for (const L of LAKES) {
   L.level = n && riverDist(L.x, L.z) < 12 ? n.level : dryY(L.x, L.z) - 0.4
 }
 
-/** 草地在 (x, z) 处的高度。 */
+// 草地网格：从高台墙脚一圈圈铺到岛边，靠里密、靠外疏。网格只算一次，画的和踩的是同一张（第八轮）。
+const RINGS = 300, SEG = 900, R0 = SIZE.stage + 0.1
+let land = null
+function buildLand() {
+  land = new Float32Array((RINGS + 1) * SEG * 3)
+  let k = 0
+  for (let i = 0; i <= RINGS; i++) {
+    const r = R0 + (R - R0) * Math.pow(i / RINGS, 1.25)
+    for (let j = 0; j < SEG; j++) { const a = (j / SEG) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; land[k++] = x; land[k++] = trueY(x, z); land[k++] = z }
+  }
+}
+/**
+ * 草地在 (x, z) 处的高度。第八轮：以前返回的是公式的高度，而画出来的是一格一格的三角形，
+ * 山坡和河岸上两者最多差 0.48，Punch 的下半身就陷进地里。现在直接在画出来的那个三角形上取高度，分毫不差。
+ */
 export function islandY(x, z) {
+  const r = Math.hypot(x, z)
+  if (r < R0 || r > R) return trueY(x, z)
+  if (!land) buildLand()
+  const i = Math.min(RINGS - 1, Math.floor(Math.pow((r - R0) / (R - R0), 0.8) * RINGS))
+  const fj = ((Math.atan2(z, x) / (Math.PI * 2)) % 1 + 1) % 1 * SEG, j = Math.min(SEG - 1, Math.floor(fj))
+  const a = (i * SEG + j) * 3, b = (i * SEG + (j + 1) % SEG) * 3, c = a + SEG * 3, d = b + SEG * 3
+  let y = onTri(a, b, c, x, z)
+  if (hitW < -1e-4) y = onTri(b, d, c, x, z)
+  return y
+}
+let hitW = 0
+function onTri(a, b, c, x, z) {
+  const L = land, ax = L[a], az = L[a + 2], bx = L[b] - ax, bz = L[b + 2] - az, cx = L[c] - ax, cz = L[c + 2] - az, px = x - ax, pz = z - az
+  const D = bx * cz - bz * cx, u = (px * cz - pz * cx) / D, v = (bx * pz - bz * px) / D
+  hitW = Math.min(u, v, 1 - u - v)
+  return L[a + 1] + (L[b + 1] - L[a + 1]) * u + (L[c + 1] - L[a + 1]) * v
+}
+// 散在草地和山上的石头：[x, y, z, 半径x, 半径y, 半径z]，给 world.js 当脚下的东西（能站上去，不会陷进去）
+export const ROCKS = []
+
+/** 公式算出来的高度，只用来造网格。 */
+function trueY(x, z) {
   const r = Math.hypot(x, z)
   let y = dryY(x, z)
   // 睡莲池的池底
@@ -171,15 +208,16 @@ export function makeIsland(grain) {
   const group = new T.Group()
   const draw = rng('island')
 
-  // 草地网格：从高台墙脚一圈圈铺到岛边，靠里密、靠外疏
-  const rings = 300, seg = 900, r0 = SIZE.stage + 0.1
+  // 草地网格（格点在 buildLand 里算好）
+  const rings = RINGS, seg = SEG, r0 = R0
+  if (!land) buildLand()
   const pos = [], idx = [], info = []
   for (let i = 0; i <= rings; i++) {
     const r = r0 + (R - r0) * Math.pow(i / rings, 1.25)
     for (let j = 0; j < seg; j++) {
       const a = (j / seg) * Math.PI * 2
       const x = Math.cos(a) * r, z = Math.sin(a) * r
-      pos.push(x, islandY(x, z), z)
+      pos.push(x, land[(i * seg + j) * 3 + 1], z)
       const patch = 0.5 + 0.5 * Math.sin(x * 0.31 + 0.4) * Math.cos(z * 0.27 - 0.7) * Math.sin(x * 0.11 - z * 0.13)
       const pd = pathDist(x, z), pl = placeDist(x, z).d
       const y = pos[pos.length - 2]
@@ -212,11 +250,12 @@ export function makeIsland(grain) {
     const grass = new T.Color(s.grass), grassL = new T.Color(s.grassLight), paving = new T.Color(COLOR.path)
     const peak = new T.Color(s.grassLight).lerp(new T.Color(0xe8e2c8), 0.35)
     const sand = new T.Color(COLOR.sand), wet = new T.Color(COLOR.bank)
-    const col = g.attributes.color
+    const col = g.attributes.color, P = g.attributes.position, tone = new T.Color(), bloom = { spring: 0.22, summer: 0.36, autumn: 0.1, winter: 0 }[season]
     info.forEach((v, k) => {
       const c = grass.clone().lerp(grassL, 0.55 * smooth(0.25, 0.85, v.patch))
       c.lerp(peak, 0.45 * v.high)
       if (v.tint && (!v.tint[2] || season === 'spring')) c.lerp(v.tint[0], v.tint[1])
+      if (bloom) { const q = (v.meadow ??= meadowAt(P.getX(k), P.getZ(k)) || 0); if (q) c.lerp(tone.set(q.m.soil), q.k * bloom) }      // 花海的底色（第八轮）
       c.lerp(wet, 0.6 * v.wet)
       c.lerp(sand, v.sand)
       c.lerp(paving, v.path)
@@ -289,13 +328,14 @@ export function makeIsland(grain) {
     if (pathDist(x, z) < 1.4 || placeDist(x, z).d < 1 || riverDist(x, z) < 3 || lakeDist(x, z).d < 1 || inSea(x, z)) continue
     const s = (0.15 + 0.35 * draw()) * (1 + 1.5 * smooth(1, 5, mountainH(x, z)))
     B.rock(new T.Color(COLOR.stone).multiplyScalar(0.65 + 0.4 * draw()), x, islandY(x, z) + s * 0.2, z, s * 1.3, s, s * 1.1, draw() * 6)
+    ROCKS.push([x, islandY(x, z) + s * 0.2, z, s * 1.2, s, s * 1.2])
   }
   group.add(B.mesh(grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'walls')))
 
   // 草丛：一丛三片叶，做成实例网格，几万丛只画一次
   // 一丛草：七片细长、弯下来的真叶片，根部深、叶尖浅
   const tuftGeo = grassTuft(rng('tuft'))
-  const tuftMat = grain.apply(new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: T.DoubleSide }), 'leaf')
+  const tuftMat = new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: T.DoubleSide }); tuftMat.defines = { USE_TUFT: '' }; grain.apply(tuftMat, 'leaf')
   const count = 22000
   const tufts = new T.InstancedMesh(tuftGeo, tuftMat, count)
   const m = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), at = new T.Vector3(), shade = new T.Color()

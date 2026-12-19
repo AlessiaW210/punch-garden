@@ -244,7 +244,7 @@ export function makeWaters(grain) {
       }
     }
     for (let i = 0; i < 4; i++) {
-      const r = start + 4 + i * 2.8, s = i % 2 ? 1 : -1
+      const r = start + [3.2, 4.2, 8.4, 12.6][i], s = i ? 1 : -1      // 左边靠外的位置留给乌篷船（第八轮）
       boats.push({ x: dx * r + dz * s * 2.0, z: dz * r - dx * s * 2.0, turn: DOCK.turn + (draw() - 0.5) * 0.4, ph: draw() * 6, sail: [0xfff2df, 0xf6c0c8, 0xd8e8f8, 0xf2d898][i] })
     }
   }

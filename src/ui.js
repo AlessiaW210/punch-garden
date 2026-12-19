@@ -94,35 +94,49 @@ export function makeUI(root) {
   return { setActions, key, ask, closeAsk, toast, update, stick, el, get asking() { return !!question }, get actions() { return actions } }
 }
 
-/** 一小把会飞的小颗粒：雪渣、酸出来的眼泪、水花、尘土。 */
+/** 一小把会飞的小东西。第九轮：不再一律是小圆球。
+ *  kind：'dust' 一小团贴着地散开的软尘土；'flake' 翻着飞的小叶片；默认是顺着飞的方向拉长的小水珠、雪渣。 */
 export function makeBits(scene) {
-  const N = 220, mesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ emissive: 0x333333 }), N)
-  mesh.frustumCulled = false
-  mesh.setColorAt(0, new T.Color())
-  scene.add(mesh)
-  const bits = Array.from({ length: N }, () => ({ life: 0 })), m = new T.Matrix4(), c = new T.Color()
-  let next = 0
-  function burst(x, y, z, o = {}) {
+  const N = 240, group = new T.Group(); scene.add(group)
+  const leaf = new T.BufferGeometry(); leaf.setAttribute('position', new T.Float32BufferAttribute([0, 0, 1.5, 0.75, 0.15, 0.2, 0, 0, -1.2, -0.75, 0.15, 0.2], 3)); leaf.setIndex([0, 1, 2, 0, 2, 3]); leaf.computeVertexNormals()
+  const c = document.createElement('canvas'); c.width = c.height = 64
+  { const g = c.getContext('2d'), h = [[32, 34, 26], [20, 38, 16], [44, 40, 16], [30, 22, 15]]; for (const [x, y, r] of h) { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,0.55)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64) } }
+  const sets = {
+    drop: new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ emissive: 0x333333 }), N),
+    flake: new T.InstancedMesh(leaf, new T.MeshLambertMaterial({ side: T.DoubleSide, emissive: 0x2a1a10 }), N),
+    dust: new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: 0.6, depthWrite: false }), N),
+  }
+  for (const m of Object.values(sets)) { m.frustumCulled = false; m.setColorAt(0, new T.Color()); m.bits = Array.from({ length: N }, () => ({ life: 0 })); m.next = 0; m.live = 0; group.add(m) }
+  sets.dust.renderOrder = 5
+  const col = new T.Color(), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), s3 = new T.Vector3(), v = new T.Vector3(), Z = new T.Vector3(0, 0, 1), NONE = new T.Matrix4().makeScale(0, 0, 0)
+  const out = { camera: null }
+  out.burst = (x, y, z, o = {}) => {
+    const M = sets[o.kind] || sets.drop, dust = o.kind === 'dust'
     for (let i = 0; i < (o.n ?? 14); i++) {
-      const a = Math.random() * 6.28, s = (o.speed ?? 1.2) * (0.4 + Math.random() * 0.6)
-      Object.assign(bits[next], { x, y, z, vx: Math.cos(a) * s, vy: (o.up ?? 1.2) * (0.5 + Math.random()), vz: Math.sin(a) * s, life: 0.5 + Math.random() * 0.5, size: (o.size ?? 0.025) * (0.6 + Math.random() * 0.8), floor: o.floor ?? y - 1 })
-      mesh.setColorAt(next, c.set(o.color ?? 0xffffff))
-      next = (next + 1) % N
+      const a = Math.random() * 6.28, s = (o.speed ?? 1.2) * (0.4 + Math.random() * 0.6), life = dust ? 0.6 + Math.random() * 0.5 : 0.5 + Math.random() * 0.5
+      M.bits[M.next] = { x, y, z, vx: Math.cos(a) * s, vy: (o.up ?? 1.2) * (0.5 + Math.random()) * (dust ? 0.45 : 1), vz: Math.sin(a) * s, life, full: life, spin: Math.random() * 6, size: (o.size ?? (dust ? 0.17 : o.kind === 'flake' ? 0.032 : 0.016)) * (0.6 + Math.random() * 0.8), floor: o.floor ?? y - 1 }
+      M.setColorAt(M.next, col.set(o.color ?? 0xffffff)); M.next = (M.next + 1) % N
     }
-    mesh.instanceColor.needsUpdate = true
+    M.instanceColor.needsUpdate = true; M.live = 1.6
   }
-  function update(dt) {
-    bits.forEach((b, i) => {
-      if (b.life > 0) {
-        b.life -= dt; b.vy -= 5 * dt
+  out.update = dt => {
+    for (const [k, M] of Object.entries(sets)) {
+      M.visible = M.live > 0; if (!M.visible) continue
+      M.live -= dt
+      M.bits.forEach((b, i) => {
+        if (b.life <= 0) { M.setMatrixAt(i, NONE); return }
+        b.life -= dt
+        if (k === 'dust') { b.vx *= 1 - 3 * dt; b.vz *= 1 - 3 * dt; b.vy *= 1 - 2 * dt } else b.vy -= (k === 'flake' ? 2.2 : 5) * dt
         b.x += b.vx * dt; b.y = Math.max(b.floor, b.y + b.vy * dt); b.z += b.vz * dt
-      }
-      const s = b.life > 0 ? b.size * Math.min(1, b.life * 4) : 0
-      m.makeScale(s, s, s); if (s) m.setPosition(b.x, b.y, b.z)
-      mesh.setMatrixAt(i, m)
-    })
-    mesh.instanceMatrix.needsUpdate = true
+        const u = Math.max(0, b.life / b.full); p.set(b.x, b.y, b.z)
+        if (k === 'dust') { const s = b.size * (1.7 - 0.9 * u) * Math.min(1, u * 2.2); if (out.camera) q.copy(out.camera.quaternion); p.y += s * 0.3; s3.setScalar(s) }
+        else if (k === 'flake') { q.setFromEuler(e.set(b.spin + b.life * 7, b.spin * 2, b.life * 5)); s3.setScalar(b.size * Math.min(1, u * 4)) }
+        else { v.set(b.vx, b.vy, b.vz); const L = v.length(); q.setFromUnitVectors(Z, L > 0.01 ? v.divideScalar(L) : Z); const s = b.size * Math.min(1, u * 4); s3.set(s, s, s * (1 + Math.min(1.6, L * 0.7))) }
+        M.setMatrixAt(i, m.compose(p, q, s3))
+      })
+      M.instanceMatrix.needsUpdate = true
+    }
   }
-  update(0)
-  return { burst, update }
+  out.update(0)
+  return out
 }

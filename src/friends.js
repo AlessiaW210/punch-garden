@@ -6,6 +6,7 @@
 //   夜里：奥兰活过来，跳下来和 Punch 并排走；歇脚时它左右看看、挥挥手，隔一会儿凑过来说悄悄话（他们俩的小秘密），Punch 抬头看星星。
 //   深夜：两个一起回神树，走进树门，回到摇篮叶上，Punch 缩成一团睡着，奥兰陪着。
 //   腾云驾雾（第四轮）：白天在一块地方歇够了，有时脚下聚起一朵小白云，Punch 抱着奥兰坐上去，
+//   快到的时候（第九轮）：多半是撑开一把彩虹降落伞，晃晃悠悠飘下来；有时候是一只大老鹰飞来接他，背着他盘旋着滑下去，轻轻放下。
 //   一路拖着淡淡的雾尾巴飞到花果山，落在群猴玩耍的草坪中间，和猴子们玩一会儿再坐云飞回来。
 // 这个文件是自己新写的。
 import * as T from 'three'
@@ -13,6 +14,7 @@ import { loadModel } from './models.js'
 import { rng, glowTexture } from './kit/tools.js'
 import { walkY, restSpot, treeToPlace, placeToPlace, placeToTree, nextPlace } from './routes.js'
 import { PLACES } from './layout.js'
+import { oneBird } from './birds.js'
 
 const CLOUD_CHANCE = 0.3     // 白天歇够了，有多大可能坐云去花果山
 const CLOUD_UP = 12          // 云飞起来比两头高多少
@@ -106,6 +108,25 @@ export function makeFriends(scene, home) {
   scene.add(trail)
   let trailNext = 0, trailClock = 0
 
+  // ---------- 彩虹降落伞：十四瓣，伞边一道道圆弧，伞绳收到他胸前 ----------
+  const chute = new T.Group(); chute.visible = false; scene.add(chute)
+  {
+    const P = [], C = [], I = [], HUE = [0xff4f4a, 0xff9a2e, 0xffe03a, 0x58c84a, 0x2ab4e8, 0x4a6af0, 0xa85af0], n = 14, m = 8, sub = 4, c = new T.Color(), R = 1.35
+    for (let g = 0; g < n; g++) for (let s = 0; s <= sub; s++) for (let i = 0; i <= m; i++) {
+      const a = (g + s / sub) / n * Math.PI * 2, t = i / m, b = Math.sin(s / sub * Math.PI), th = 0.09 + t * 1.32, r = Math.sin(th) * R * (1 + 0.055 * b * t), y = Math.cos(th) * R * 0.86 + 0.07 * b * t * t
+      P.push(Math.sin(a) * r, y, Math.cos(a) * r); c.set(HUE[g % 7]).multiplyScalar((0.9 + 0.12 * b) * (i === m ? 1.12 : 1)); C.push(c.r, c.g, c.b)
+    }
+    const row = m + 1; for (let g = 0; g < n; g++) for (let s = 0; s < sub; s++) for (let i = 0; i < m; i++) { const a = (g * (sub + 1) + s) * row + i; I.push(a, a + 1, a + row + 1, a, a + row + 1, a + row) }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(C, 3)); geo.setIndex(I); geo.computeVertexNormals()
+    const top = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.1 })); top.castShadow = true; top.position.y = 1.25; chute.add(top); chute.userData.top = top
+    const L = []; for (let g = 0; g < n; g++) { const a = g / n * Math.PI * 2; L.push(Math.sin(a) * R * 0.985, 1.25 + Math.cos(1.41) * R * 0.86, Math.cos(a) * R * 0.985, Math.sign(Math.sin(a) || 1) * 0.1, 0.36, 0) }
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(L, 3)); chute.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0xfdf8ee, transparent: true, opacity: 0.9 })))
+  }
+  // 来接他的老鹰，比天上飞的那几只大
+  const eagle = oneBird('eagle'); eagle.scale.setScalar(1.95); eagle.visible = false; scene.add(eagle)
+  let leaving = null, folding = 0
+  S.landing = 'auto'                     // 'chute' 伞，'eagle' 老鹰，'auto' 随机
+
   const bez = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d }
   const high = (x, z) => S.heightOf ? S.heightOf(x, z) : walkY(x, z)
   function startFlight(to, spot, dur) {
@@ -113,7 +134,11 @@ export function makeFriends(scene, home) {
     const y0 = high(from.x, from.z), y1 = high(end.x, end.z)
     const top = Math.max(y0, y1) + CLOUD_UP
     const d = Math.hypot(end.x - from.x, end.z - from.z)
-    S.fly = { from, end, y0, y1, top, t: 0, dur: dur || 6 + d / 7, to }
+    // 最后一段换成伞或者老鹰：云只飞到落点上空，剩下的高度慢慢下来
+    const way = S.landing !== 'auto' ? S.landing : Math.random() < 0.62 ? 'chute' : 'eagle', hang = way === 'chute' ? 7.5 : 9, a = Math.random() * Math.PI * 2, off = way === 'chute' ? 2.6 : 5
+    const gate = { x: end.x + Math.sin(a) * off, z: end.z + Math.cos(a) * off, y: y1 + hang }
+    S.fly = { from, end: gate, home: end, y0, y1: gate.y, ground: y1, top: Math.max(top, gate.y + 3), t: 0, dur: dur || 6 + d / 7, to, way, a, off, hang, down: -1 }
+    leaving = null; eagle.visible = false; chute.visible = false
     S.where = 'flying'
     cloud.visible = true
     trail.visible = true
@@ -179,8 +204,54 @@ export function makeFriends(scene, home) {
     pair.rotation.y += d * Math.min(1, dt * rate)
   }
 
+  const say = text => { if (S.speak) S.speak(text) }
+  /** 最后一段：彩虹伞晃着落，或者老鹰背着盘旋下来。 */
+  function descend(dt, P, O) {
+    const F = S.fly, chuteWay = F.way === 'chute', dur = chuteWay ? 6.2 : 7
+    F.down += dt
+    const t = Math.min(1, F.down / dur), gone = Math.max(0, 1 - F.down / 0.9)
+    // 云一点点散掉
+    cloud.visible = gone > 0.02; cloud.scale.setScalar(0.72 * Math.max(0.02, gone)); cloud.position.y -= dt * 0.15
+    if (chuteWay) {
+      const open = Math.min(1, F.down / 0.55), pop = open < 1 ? open * open * (3 - 2 * open) : 1 + 0.07 * Math.exp(-(F.down - 0.55) * 4) * Math.cos((F.down - 0.55) * 11)
+      const sway = 0.2 * Math.sin(F.down * 1.9) * (1 - t * 0.7), e = t * (1.25 - 0.25 * t * t), r = F.off * (1 - Math.min(1, e)) , a = F.a + t * 0.9 * (1 - t) * 2
+      const y = F.ground + F.hang * (1 - Math.min(1, e)) + 0.02
+      pair.position.set(F.home.x + Math.sin(a) * r + Math.cos(F.turn) * sway * 0.6, y, F.home.z + Math.cos(a) * r - Math.sin(F.turn) * sway * 0.6)
+      turnTo(F.home.turn ?? F.turn, dt, 1.2); pair.rotation.z = sway * 0.55 
+      chute.visible = true; chute.position.copy(pair.position); chute.rotation.set(0.05 * Math.sin(F.down * 1.3), pair.rotation.y, -sway * 0.5, 'YXZ'); chute.scale.set(pop, 0.35 + 0.65 * pop, pop)
+      P.play(t < 0.9 ? 'cheer' : 'stand_hug', 0.3, 0.45)
+      if (!F.said && F.down > 0.5) { F.said = true; say(['哇——彩虹伞！', '奥兰你看，我们在飘！', '慢慢落，像一片叶子。'][Math.floor(Math.random() * 3)]) }
+    } else {
+      // 盘旋一圈半，越转越低；快着地时抬头张开翅膀缓一缓
+      const e = t * t * (3 - 2 * t), a = F.a + e * 4.4, r = F.off * (1 - e) , hop = Math.min(1, F.down / 0.7)
+      const x = F.home.x + Math.sin(a) * r, z = F.home.z + Math.cos(a) * r, y = F.ground + 0.2 + (F.hang - 0.2) * (1 - e)
+      const ox = pair.position.x, oz = pair.position.z, vx = x - ox, vz = z - oz
+      if (Math.hypot(vx, vz) > 0.004 && t < 0.93) turnTo(Math.atan2(vx, vz), dt, 3.5)
+      const flare = Math.max(0, (t - 0.82) / 0.18), tilt = -0.42 * Math.sin(flare * Math.PI)
+      pair.position.set(x, y + 0.3 * (1 - hop) + 0.24 * Math.sin(hop * Math.PI), z); pair.rotation.z = 0.22 * (1 - t) * hop; pair.rotation.x = tilt * 0.4
+      eagle.visible = true; const r0 = pair.rotation.y, k = hop
+      eagle.position.set(x + (1 - k) * 1.7 * Math.cos(r0), y - 0.16, z - (1 - k) * 1.7 * Math.sin(r0)); eagle.rotation.set(tilt, r0, 0.26 * (1 - t), 'YXZ')
+      eagle.userData.flap(flare > 0 ? 0.35 + 0.6 * Math.sin(F.down * 11) : 0.14 + 0.34 * Math.max(0, Math.sin(F.down * 1.2)) * Math.sin(F.down * 5.4))
+      P.play('sit', 0.35)
+      if (!F.said && F.down > 0.4) { F.said = true; say(['谢谢你来接我！', '抓稳啦，奥兰！', '老鹰，飞慢一点点。'][Math.floor(Math.random() * 3)]) }
+    }
+    O.play('limp')
+    if (t >= 1) {
+      S.where = F.to; S.rest = F.home; S.wait = F.to === 'huaguo' ? REST.day * 1.3 : REST.day
+      pair.rotation.x = pair.rotation.z = 0; cloud.visible = false
+      if (chuteWay) folding = 1; else leaving = { t: 0, a: pair.rotation.y, x: eagle.position.x, y: eagle.position.y, z: eagle.position.z }
+      if (S.landed) S.landed(F.home)
+    }
+  }
+  /** 落地以后：伞软软地塌下来收走；老鹰扇几下翅膀飞走。 */
+  function afterLanding(dt) {
+    if (folding > 0) { folding -= dt / 1.3; const k = Math.max(0, folding); chute.scale.set(0.5 + 0.6 * k, Math.max(0.02, k * k), 0.5 + 0.6 * k); chute.position.x -= Math.sin(chute.rotation.y) * dt * 0.8; chute.position.z -= Math.cos(chute.rotation.y) * dt * 0.8; if (folding <= 0) chute.visible = false }
+    if (leaving) { const L = leaving; L.t += dt; const s = 1.2 + L.t * 3.4; L.a += dt * 0.22; L.x += Math.sin(L.a) * s * dt; L.z += Math.cos(L.a) * s * dt; L.y += dt * (1.2 + L.t * 0.8); eagle.position.set(L.x, L.y, L.z); eagle.rotation.set(-0.3, L.a, -0.12, 'YXZ'); eagle.userData.flap(0.12 + 0.75 * Math.sin(L.t * 8)); if (L.t > 8) { leaving = null; eagle.visible = false } }
+  }
+
   function update(dt, night, hour) {
     if (!S.ready) return
+    afterLanding(dt)
     const P = S.punch, O = S.oran
     const deep = hour >= 23 || hour < 5
     const dark = night >= 0.5
@@ -196,6 +267,7 @@ export function makeFriends(scene, home) {
 
     S.dark = dark
     if (steered) oranGoal = S.control(dt, night) || ORAN.hug      // 玩家带着他走（player.js）
+    else if (S.where === 'flying' && S.fly.down >= 0) descend(dt, P, O)
     else if (S.where === 'flying') {
       // 先在原地升起一点，再沿一条弯弯的弧线飞过去，最后慢慢落下
       const F = S.fly
@@ -206,8 +278,10 @@ export function makeFriends(scene, home) {
       pair.position.set(x, y + 0.18, z)
       turnTo(Math.atan2(F.end.x - F.from.x, F.end.z - F.from.z), dt, 2)
       P.play('hug'); O.play('limp'); oranGoal = ORAN.hug
+      // 老鹰提前飞过来，在旁边陪着滑一段
+      if (F.way === 'eagle' && t > 0.55) { const k = Math.min(1, (t - 0.55) / 0.45), s = k * k * (3 - 2 * k), r = pair.rotation.y; eagle.visible = true; eagle.position.set(x + Math.cos(r) * (1.7 + 16 * (1 - s)), y + 0.1 + 5 * (1 - s), z - Math.sin(r) * (1.7 + 16 * (1 - s))); eagle.rotation.set(0.05, r - 0.5 * (1 - s), 0.2 * (1 - s), 'YXZ'); eagle.userData.flap(0.15 + 0.5 * Math.sin(F.t * F.dur * 5.5)) }
       // 云在脚下，起飞和落地时从小变大、从大变小
-      const grow = Math.min(1, t * 8, (1 - t) * 8 + 0.15)
+      const grow = Math.min(1, t * 8)
       cloud.position.set(x, y + 0.05, z)
       cloud.rotation.y = pair.rotation.y
       cloud.scale.setScalar(0.72 * Math.max(0.05, grow) * (1 + 0.04 * Math.sin(F.t * 40)))
@@ -221,12 +295,8 @@ export function makeFriends(scene, home) {
       pa.needsUpdate = true
       trailMat.opacity = 0.35 * Math.min(1, (1 - t) * 4)
       if (t >= 1) {
-        S.where = F.to
-        S.rest = F.end
-        S.wait = F.to === 'huaguo' ? REST.day * 1.3 : REST.day
-        cloud.visible = false
+        F.down = 0; F.turn = pair.rotation.y
         trail.visible = false
-        if (S.landed) S.landed(F.end)
       }
     } else if (S.where === 'walking') {
       const at = advance(SPEED * dt * (S.fading < 0 ? 0 : 1))

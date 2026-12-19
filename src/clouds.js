@@ -92,7 +92,7 @@ function cloudLayer() {
   })
   const mesh = new T.Mesh(geo, mat)
   mesh.frustumCulled = false
-  mesh.renderOrder = 2
+  mesh.renderOrder = 2; mesh.name = 'mist'
   return { mesh, uniforms }
 }
 

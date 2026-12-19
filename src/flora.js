@@ -59,7 +59,14 @@ function spot(draw, cx, cz, spread) {
   return null
 }
 
-function instanced(geo, mat, list) {
+function instanced(geo, mat, all) {
+  // 按区块拆开，看不见的区块不画（第八轮）
+  const cells = {}, group = new T.Group()
+  for (const it of all) (cells[Math.floor((it.at.x + 120) / 40) + '|' + Math.floor((it.at.z + 120) / 40)] ||= []).push(it)
+  for (const list of Object.values(cells)) group.add(patch(geo, mat, list))
+  return group
+}
+function patch(geo, mat, list) {
   const mesh = new T.InstancedMesh(geo, mat, Math.max(1, list.length))
   const m = new T.Matrix4(), q = new T.Quaternion()
   list.forEach((it, i) => {

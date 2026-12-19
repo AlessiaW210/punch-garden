@@ -8,7 +8,7 @@
 // 这个文件是自己新写的。
 import * as T from 'three'
 import { glowTexture } from './kit/tools.js'
-import { G, shade } from './houses.js'
+import { Kit, G, shade } from './houses.js'
 import { COLOR, HOUSE, GARDEN } from './palette.js'
 
 // ---------------------------------------------------------------------------
@@ -395,58 +395,108 @@ export function slideTower(S, W, land) {
   S.put(G.cyl, 0x6ac8e0, lx, 0.15, lz, 1.75, 0.2, 1.45, Math.atan2(ux, uz))
 }
 
-/** 造浪池：一头深一头浅的扇形池子，深的那头是造浪机房，浅的那头是沙滩和躺椅。返回会动的水面网格和它每帧的更新。 */
-export function wavePool(S, W, w = 7.5, d = 5.0) {
-  const white = 0xf6f2ea
-  // 池边（白瓷砖）和池底：+z 是深的那头
-  S.put(G.box, white, 0, 0.05, 0, w + 0.5, 0.1, d + 0.5)
-  S.put(G.box, 0x4fb0d0, 0, 0.08, 0, w, 0.06, d)
-  for (const sx of [-1, 1]) S.put(G.box, white, sx * (w / 2 + 0.15), 0.22, 0, 0.3, 0.3, d + 0.5)
-  S.put(G.box, white, 0, 0.22, d / 2 + 0.15, w + 0.5, 0.3, 0.3)
-  // 沙滩：浅的那头
-  S.put(G.box, 0xf2dcb0, 0, 0.1, -d / 2 - 0.6, w + 0.5, 0.1, 1.2)
-  for (let i = 0; i < 4; i++) {
-    const x = -w / 2 + 0.9 + i * (w - 1.8) / 3, c = SLIDE[i]
-    S.put(G.box, white, x, 0.2, -d / 2 - 0.75, 0.4, 0.06, 0.9, 0, -0.15)
-    S.put(G.cyl8, white, x + 0.45, 0.8, -d / 2 - 0.4, 0.03, 1.6, 0.03)
-    S.put(stripedUmbrella(c), 0xffffff, x + 0.45, 1.6, -d / 2 - 0.4, 0.7, 0.3, 0.7)
-  }
-  // 造浪机房：深的那头，蓝白相间，开着一排百叶
-  S.put(G.box, 0xbfe0ee, 0, 0.9, d / 2 + 0.75, w * 0.6, 1.6, 0.9)
-  S.put(G.box, white, 0, 1.75, d / 2 + 0.75, w * 0.62, 0.12, 1.0)
-  for (let i = 0; i < 9; i++) S.put(G.box, shade(0x7fb8d8, 0.85), -w * 0.26 + i * w * 0.065, 0.75, d / 2 + 0.29, 0.22, 0.8, 0.03)
-  W.put(G.box, 0xbfe8ff, 0, 1.35, d / 2 + 0.29, w * 0.5, 0.1, 0.02)
-  // 救生员高椅
-  S.put(G.box, white, w / 2 + 0.7, 1.0, -0.6, 0.4, 0.06, 0.4)
-  for (const s of [-1, 1]) S.beam(white, [w / 2 + 0.7 + s * 0.2, 0, -0.8], [w / 2 + 0.7 + s * 0.15, 1.0, -0.6], 0.03)
-  S.put(G.box, 0xe8604a, w / 2 + 0.7, 1.3, -0.45, 0.4, 0.5, 0.05)
+// ---------- 池水和池底（第九轮）：水是透的，看得见底下一格格的瓷砖和晃动的光网 ----------
+let tileMap = null
+function poolTiles() {
+  if (tileMap) return tileMap
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')
+  g.fillStyle = '#e4f6fa'; g.fillRect(0, 0, 256, 256)
+  const tone = ['#9fe2ee', '#86d6e8', '#aeeaf2', '#74cae2', '#94dcec']
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { g.fillStyle = tone[(i * 7 + j * 3 + (i * j) % 5) % 5]; g.fillRect(i * 32 + 2, j * 32 + 2, 28, 28); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(i * 32 + 2, j * 32 + 2, 28, 5) }
+  tileMap = new T.CanvasTexture(c); tileMap.wrapS = tileMap.wrapT = T.RepeatWrapping; tileMap.colorSpace = T.SRGBColorSpace; tileMap.anisotropy = 4; return tileMap
+}
+const poolTime = { value: 0 }, poolDay = { value: 1 }
+export const poolClock = (t, day) => { poolTime.value = t; poolDay.value = day }
+const CAUSTIC = `float caustic(vec2 p, float t){ vec2 q = p; float c = 0.0; for (int i = 0; i < 3; i++) { float a = float(i) * 2.1; q = p + vec2(cos(t * 0.9 - q.x * 1.7 + a), sin(t * 0.8 + q.y * 1.6 - a)) * 0.42; c += 1.0 / (0.6 + 9.0 * abs(sin(q.x * 2.3 + t * 0.5) + cos(q.y * 2.1 - t * 0.4))); } return clamp(c * 0.5, 0.0, 1.4); }`
+export function poolBedMaterial() {
+  const m = new T.MeshLambertMaterial({ map: poolTiles(), vertexColors: true, side: T.DoubleSide })
+  m.onBeforeCompile = s => { s.uniforms.pt = poolTime; s.uniforms.pd = poolDay; s.vertexShader = 'varying vec3 pAt;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n pAt = (modelMatrix * vec4(transformed, 1.0)).xyz;'); s.fragmentShader = 'uniform float pt, pd; varying vec3 pAt; ' + CAUSTIC + '\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(0.75, 1.0, 1.0) * caustic(pAt.xz * 1.5, pt * 1.5) * 0.2 * vColor.b * pd;') }
+  return m
+}
+/** 水面：wave 是 [浪高, 池长]，长是 0 就是平静的小池子。 */
+export function poolWaterMaterial(amp, d) {
+  return new T.ShaderMaterial({ uniforms: { t: poolTime, day: poolDay, amp: { value: amp }, d: { value: d } }, transparent: true, side: T.DoubleSide, depthWrite: false, fog: false,
+    vertexShader: `uniform float t, amp, d; varying vec3 wAt; varying vec2 at; varying float crest;
+      float h(vec3 p){ float k = clamp(p.z / d + 0.5, 0.0, 1.0), s = sin(p.z * 1.7 + t * 2.0 + 0.25 * sin(p.x * 0.9)); return amp * (0.3 + 0.7 * smoothstep(0.0, 0.35, k)) * (pow(max(0.0, s), 3.0) - 0.2); }
+      void main(){ vec3 p = position; at = p.xz; crest = d > 0.0 ? pow(max(0.0, sin(p.z * 1.7 + t * 2.0 + 0.25 * sin(p.x * 0.9))), 6.0) : 0.0; if (d > 0.0) p.y += h(p); p.y += 0.006 * sin(p.x * 5.0 + t * 2.3) * cos(p.z * 4.0 - t * 1.7); vec4 w = modelMatrix * vec4(p, 1.0); wAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float t, day, d, amp; varying vec3 wAt; varying vec2 at; varying float crest; ${CAUSTIC}
+      float n(vec2 p){ return sin(p.x * 3.1 + t * 1.3) * cos(p.y * 2.7 - t) + 0.5 * sin(p.x * 7.3 - t * 1.9 + p.y * 4.0) + 0.35 * cos(p.y * 11.0 + t * 2.4 - p.x * 5.0); }
+      void main(){
+        vec3 V = normalize(cameraPosition - wAt); float e = 0.05; vec2 q = wAt.xz;
+        vec3 N = normalize(vec3((n(q) - n(q + vec2(e, 0.0))) * 0.9, 1.0, (n(q) - n(q + vec2(0.0, e))) * 0.9)); if (isOrthographic) V = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+        float fres = 0.04 + 0.6 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
+        float k = d > 0.0 ? clamp(at.y / d + 0.5, 0.0, 1.0) : 0.45;
+        vec3 body = mix(vec3(0.42, 0.9, 0.92), vec3(0.06, 0.5, 0.74), k);
+        vec3 col = mix(body, vec3(0.78, 0.92, 1.0), fres);
+        float a = mix(0.28, 0.6, k) + fres * 0.5;
+        // 太阳打在水面上的碎光
+        float g = pow(max(0.0, dot(reflect(-V, N), normalize(vec3(0.45, 0.75, 0.3)))), 90.0); col += vec3(1.0, 0.97, 0.88) * g * 1.3 * day; a += g;
+        // 浪尖和池边的白沫，一小团一小团的
+        float b = 0.5 + 0.5 * sin(q.x * 13.0 + 3.0 * sin(q.y * 7.0 + t)) * cos(q.y * 15.0 - 2.0 * sin(q.x * 6.0));
+        float foam = crest * smoothstep(0.15, 0.8, b + crest * 0.5) * 0.85; if (d > 0.0) foam = max(foam, smoothstep(0.13, 0.0, k + 0.025 * sin(q.x * 4.0 + t * 1.6) + 0.02 * sin(t * 1.1)) * smoothstep(0.2, 0.75, b));
+        col = mix(col, vec3(1.0), foam); a = max(a, foam * 0.92);
+        gl_FragColor = vec4(col * mix(0.25, 1.0, day), clamp(a, 0.0, 0.96)); }` })
+}
 
-  // 水面：一张细分的平面，浪从深的那头一排排推到沙滩，浪尖是白的
-  const geo = new T.PlaneGeometry(w, d, 48, 36)
-  geo.rotateX(-Math.PI / 2)
-  const pos = geo.attributes.position, col = new Float32Array(pos.count * 3)
-  geo.setAttribute('color', new T.BufferAttribute(col, 3))
-  const mat = new T.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.88, shininess: 90, specular: 0xffffff })
-  const mesh = new T.Mesh(geo, mat)
-  mesh.position.y = 0.28
-  const deep = new T.Color(0x3fa8d0), shallow = new T.Color(0x9fe8f0), foam = new T.Color(0xffffff), c = new T.Color()
+/**
+ * 造浪池（第九轮重做）：原来是贴在地上的一张蓝面，看着像蓝色的地。现在是一个真的池子：
+ * 四周白瓷砖的池壁高出地面，一头深一头浅，池底铺着一格格浅蓝瓷砖，水是透明的，光网在池底晃；
+ * 浅的那头是缓缓的沙坡，走上坡、再走进水里。浪从深的那头一排排推过来，泳圈、皮球和小黄鸭跟着一起一伏。
+ * 返回 { group, update(t), bed(x,z), level }：池底和水面的高度给 Punch 踩水用（池子自己的坐标）。
+ */
+export const POOL = { w: 7.5, d: 5.4, level: 0.56, wall: 0.68, ramp: 5.2 }
+export function wavePool(S, W, grain) {
+  const { w, d, level, wall } = POOL, white = 0xf8f5ee, blue = 0x4ab4d8
+  // 池壁：外面一圈蓝白瓷砖，上面一圈圆润的白压顶
+  const side = (x, z, sx, sz) => { S.put(G.box, white, x, wall / 2, z, sx, wall, sz); S.put(G.box, blue, x, wall * 0.62, z, sx + 0.02, 0.09, sz + 0.02); S.put(G.box, 0xffffff, x, wall + 0.02, z, sx + 0.1, 0.07, sz + 0.1) }
+  for (const s of [-1, 1]) side(s * (w / 2 + 0.13), 0.1, 0.26, d + 0.2)
+  side(0, d / 2 + 0.13, w + 0.52, 0.26)
+  for (const s of [-1, 1]) side(s * (POOL.ramp / 2 + (w - POOL.ramp) / 4 + 0.06), -d / 2 + 0.0, (w - POOL.ramp) / 2 + 0.1, 0.26)
+  // 不锈钢扶梯
+  for (const s of [-1, 1]) for (const q of [-0.16, 0.16]) { const x = s * (w / 2 + 0.02), z = 0.9 + q; S.beam(0xc8d4dc, [x - s * 0.14, 0.2, z], [x - s * 0.14, 0.95, z], 0.018); S.beam(0xc8d4dc, [x - s * 0.14, 0.95, z], [x + s * 0.26, 0.95, z], 0.018); S.beam(0xc8d4dc, [x + s * 0.26, 0.95, z], [x + s * 0.26, 0.7, z], 0.018) }
+  // 躺椅和条纹伞：沙坡两边
+  for (const [i, x] of [[0, -3.35], [1, 3.35]]) { const c = SLIDE[i]; S.put(G.box, white, x, 0.2, -d / 2 - 0.95, 0.42, 0.06, 0.95, 0, -0.15); S.put(G.box, c, x, 0.235, -d / 2 - 0.9, 0.36, 0.03, 0.7, 0, -0.15); S.put(G.cyl8, white, x + (i ? 0.45 : -0.45), 0.8, -d / 2 - 0.75, 0.03, 1.6, 0.03); S.put(stripedUmbrella(c), 0xffffff, x + (i ? 0.45 : -0.45), 1.6, -d / 2 - 0.75, 0.75, 0.32, 0.75) }
+  // 造浪机房：深的那头，蓝白相间，开着一排百叶
+  S.put(G.box, 0xfaf4e6, 0, 0.75, d / 2 + 0.8, w * 0.5, 1.3, 0.9); S.put(G.box, 0x5cc4e4, 0, 1.44, d / 2 + 0.8, w * 0.53, 0.12, 1.04); for (const q of [-1, 1]) S.put(new T.TorusGeometry(0.24, 0.07, 8, 24), q < 0 ? 0xff7a3a : 0xffd23a, q * w * 0.18, 1.75, d / 2 + 0.8)
+  for (let i = 0; i < 7; i++) S.put(G.box, i % 2 ? 0x8ad4ea : 0xbfe8f4, (i - 3) * w * 0.065, 1.0, d / 2 + 0.34, 0.34, 0.5, 0.03)
+  // 救生员高椅，椅背上挂一个救生圈
+  S.put(G.box, white, w / 2 + 0.75, 1.3, -0.6, 0.4, 0.06, 0.4)
+  for (const s of [-1, 1]) for (const z of [-0.85, -0.35]) S.beam(white, [w / 2 + 0.75 + s * 0.24, 0, z], [w / 2 + 0.75 + s * 0.16, 1.3, -0.6 + (z + 0.6) * 0.6], 0.03)
+  S.put(G.box, 0xe8604a, w / 2 + 0.75, 1.6, -0.43, 0.4, 0.5, 0.05)
+  S.put(new T.TorusGeometry(0.16, 0.05, 8, 20), 0xff7a3a, w / 2 + 0.75, 0.8, -0.95, 1)
+
+  const group = new T.Group()
+  // 池底和里壁、沙坡：一张会拐弯的面。z 从沙坡外沿一直到深处
+  const bed = z => { const a = -d / 2 - 1.5, b = -d / 2 - 0.1, c = -d / 2 + 2.5; if (z < b) return 0.02 + (level + 0.05) * Math.max(0, Math.min(1, (z - a) / (b - a))); const k = Math.min(1, (z - b) / (c - b)), s = k * k * (3 - 2 * k); return level + 0.07 - (level + 0.03) * s }
+  {
+    const P = [], U = [], C = [], I = [], row = [], put = (x, y, z, u, v, c) => { P.push(x, y, z); U.push(u, v); C.push(...c); return P.length / 3 - 1 }
+    const IS = [], n = 40, z0 = -d / 2 - 1.5, sand = [0.95, 0.8, 0.56], tile = [0.8, 0.95, 1]
+    for (let i = 0; i <= n; i++) { const z = z0 + (d + 1.5) * i / n, y = bed(z), hw = z < -d / 2 ? POOL.ramp / 2 : w / 2, k = z < -d / 2 + 0.4 ? 0 : 1, dark = 1 - 0.2 * Math.min(1, Math.max(0, (level - y) / level)), c = sand.map((v, q) => (v + (tile[q] - v) * k) * dark); row.push([-1, -0.5, 0, 0.5, 1].map(s => put(s * hw, y, z, s * hw * 0.8, z * 0.8, c))) }
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) (z0 + (d + 1.5) * (i + 0.5) / n < -d / 2 + 0.35 ? IS : I).push(row[i][j], row[i + 1][j], row[i + 1][j + 1], row[i][j], row[i + 1][j + 1], row[i][j + 1])
+    const wallStrip = (x0, zA, x1, zB) => { const L = Math.hypot(x1 - x0, zB - zA), c = [0.86, 0.98, 1], a = put(x0, 0, zA, 0, 0, c), b = put(x1, 0, zB, L * 0.8, 0, c), e = put(x1, wall, zB, L * 0.8, wall * 0.8, c), f = put(x0, wall, zA, 0, wall * 0.8, c); I.push(a, b, e, a, e, f) }
+    wallStrip(-w / 2, -d / 2, -w / 2, d / 2); wallStrip(w / 2, -d / 2, w / 2, d / 2); wallStrip(-w / 2, d / 2, w / 2, d / 2)
+    // 沙坡两侧的小挡墙
+    for (const s of [-1, 1]) { const x = s * POOL.ramp / 2, c = [1.0, 0.96, 0.9]; for (let i = 0; i < 8; i++) { const za = z0 + 1.5 * i / 8, zb = z0 + 1.5 * (i + 1) / 8, a = put(x, 0, za, 0, 0, c), b = put(x, 0, zb, 0.1, 0, c), e = put(x, bed(zb), zb, 0.1, 0.1, c), f = put(x, bed(za), za, 0, 0.1, c); IS.push(a, b, e, a, e, f) } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals()
+    const m = new T.Mesh(g, poolBedMaterial()); m.receiveShadow = true; group.add(m)
+    const gs = g.clone(); gs.setIndex(IS); gs.computeVertexNormals(); const beach = new T.Mesh(gs, (grain || { apply: x => x }).apply(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 'walls')); beach.receiveShadow = true; group.add(beach)
+  }
+  { const g = new T.PlaneGeometry(w, d, 44, 64); g.rotateX(-Math.PI / 2); const m = new T.Mesh(g, poolWaterMaterial(0.15, d)); m.position.y = level; m.renderOrder = 3; group.add(m) }
+  // 漂着的东西：泳圈、西瓜皮球、小黄鸭、粉红火烈鸟
+  const floats = [], mat = new T.MeshLambertMaterial({ vertexColors: true })
+  const float = (x, z, build) => { const K = new Kit(); build(K); const m = K.mesh(mat); m.castShadow = true; group.add(m); floats.push({ m, x, z, ph: x * 2 + z }) }
+  const ring = (K, a, b) => { for (let i = 0; i < 8; i++) K.put(new T.TorusGeometry(0.26, 0.09, 12, 10, Math.PI / 4), i % 2 ? a : b, 0, 0.03, 0, 1, 1, 1, i * Math.PI / 4, Math.PI / 2) }
+  float(-2.5, 1.0, K => ring(K, 0xffffff, 0xf2604a)); float(2.1, -0.3, K => ring(K, 0xffe04a, 0x3ab0e0)); float(0.7, 1.7, K => ring(K, 0xffb0cc, 0xffffff))
+  float(-0.8, 0.2, K => { for (let i = 0; i < 6; i++) K.put(new T.SphereGeometry(0.2, 4, 10, i * Math.PI / 3, Math.PI / 3), [0xf2503a, 0xffffff, 0x3a9ae0, 0xffffff, 0xf8c83a, 0xffffff][i], 0, 0.1, 0) })
+  float(2.7, 1.5, K => { K.put(G.ball, 0xffd23a, 0, 0.08, 0, 0.2, 0.14, 0.26); K.put(G.ball, 0xffd23a, 0, 0.28, 0.14, 0.12); K.put(G.cone, 0xf08a2a, 0, 0.27, 0.28, 0.05, 0.1, 0.03, 0, Math.PI / 2); K.put(G.cone, 0xffd23a, 0, 0.16, -0.28, 0.08, 0.16, 0.05, 0, -1.1); for (const s of [-1, 1]) K.put(G.ball, 0x1a1512, s * 0.055, 0.32, 0.235, 0.018) })
+  float(-1.7, 2.0, K => { for (let i = 0; i < 12; i++) K.put(new T.TorusGeometry(0.3, 0.11, 8, 4, Math.PI / 6), i % 2 ? 0xff8fb8 : 0xff9fc4, 0, 0.04, 0, 1, 1, 1, i * Math.PI / 6, Math.PI / 2); let p = [0, 0.1, 0.3]; for (let i = 1; i <= 9; i++) { const t = i / 9, q = [0, 0.1 + 0.62 * t, 0.34 + 0.13 * Math.sin(t * 5.2)]; K.beam(0xff8fb8, p, q, 0.05); p = q } K.put(G.ball, 0xff8fb8, 0, 0.74, 0.28, 0.075, 0.07, 0.09); K.put(G.cone, 0x2a2220, 0, 0.7, 0.42, 0.03, 0.12, 0.03, 0, 2.2); for (const s of [-1, 1]) K.put(G.ball, 0x1a1512, s * 0.06, 0.76, 0.31, 0.014) })
+  const height = (x, z, t) => { const k = Math.min(1, Math.max(0, z / d + 0.5)), s = Math.sin(z * 1.7 + t * 2 + 0.25 * Math.sin(x * 0.9)); return 0.15 * (0.3 + 0.7 * Math.min(1, k / 0.35)) * (Math.max(0, s) ** 3 - 0.2) }
   function update(t) {
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i)
-      const k = (z / d + 0.5)                     // 0 浅，1 深
-      const ph = (z * 1.25 + t * 2.0) % (Math.PI * 2)
-      const crest = Math.pow(Math.max(0, Math.sin(ph + Math.sin(x * 0.6) * 0.2)), 6)
-      const amp = 0.05 + 0.13 * k
-      pos.setY(i, crest * amp * 1.6 - (1 - k) * 0.06)
-      c.copy(shallow).lerp(deep, k).lerp(foam, Math.min(1, crest * (1.3 - k) * 1.2))
-      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b
-    }
-    pos.needsUpdate = true
-    geo.attributes.color.needsUpdate = true
-    geo.computeVertexNormals()
+    for (const f of floats) { const x = f.x + 0.35 * Math.sin(t * 0.17 + f.ph), z = f.z + 0.3 * Math.sin(t * 0.13 + f.ph * 2), y = height(x, z, t); f.m.position.set(x, level + y, z); f.m.rotation.set((height(x, z + 0.2, t) - y) * -3.4, f.ph + 0.25 * Math.sin(t * 0.2 + f.ph), 0.05 * Math.sin(t * 1.6 + f.ph)) }
   }
   update(0)
-  return { mesh, update }
+  const inPool = (x, z) => Math.abs(x) < w / 2 && z > -d / 2 && z < d / 2
+  return { group, update, bed: (x, z) => inPool(x, z) || (Math.abs(x) < POOL.ramp / 2 && z > -d / 2 - 1.5 && z <= -d / 2) ? bed(z) : null, level: (x, z) => inPool(x, z) ? level : null }
 }
 
 function stripedUmbrella(c) {
@@ -538,36 +588,46 @@ export function mansionSky(cx, cy, cz, seed = 7) {
   let s = seed
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
   const group = new T.Group()
-  const starPos = [], starCol = [], starSize = [], linePos = [], labelsAt = []
-  const RD = 34, C = new T.Vector3(cx, cy + 8, cz)
+  const starPos = [], starCol = [], starSize = [], linePos = [], lineCol = [], labelsAt = []
+  const RD = 62, C = new T.Vector3(cx, cy + 15, cz)
   const onDome = (az, el) => new T.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el))
   MANSIONS.forEach(([name, n], i) => {
     const az = (i + 0.5) / 28 * Math.PI * 2
-    const el = (18 + 54 * (((i * 0.618) % 1) * 0.7 + (i % 2) * 0.3)) * Math.PI / 180
+    const el = (15 + [0, 22, 42][i % 3] + 5 * Math.sin(i * 2.1)) * Math.PI / 180     // 第八轮：三层错开，互不叠在一起
     const color = new T.Color(SYMBOLS[Math.floor(i / 7)][1])
     const nrm = onDome(az, el)
     // 切面上的两个方向：沿着纬线、沿着经线
     const east = new T.Vector3(Math.cos(az), 0, -Math.sin(az))
     const north = new T.Vector3().crossVectors(nrm, east).normalize()
     const centre = C.clone().addScaledVector(nrm, RD)
-    const count = Math.min(n, 8), pts = []
-    let x = -1.8, y = 0, dir = rnd() * 6.28
+    const count = Math.min(n, 9), pts = [], big = [2.2, 2, 1.55][i % 3]
+    let x = -3.2, y = 0, dir = rnd() * 6.28
     for (let k = 0; k < count; k++) {
       dir += (rnd() - 0.5) * 1.4
-      x += Math.cos(dir) * 1.5; y += Math.sin(dir) * 1.2
-      pts.push(centre.clone().addScaledVector(east, x).addScaledVector(north, y))
+      x += Math.cos(dir) * 2.5; y += Math.sin(dir) * 2.1; x = Math.max(-6.4, Math.min(6.4, x)); y = Math.max(-4.2, Math.min(4.2, y))
+      pts.push([x, y])
     }
+    // 摆正：图形的中间对着这一宿的位置，名字就贴在图形下面
+    const mx = (Math.min(...pts.map(p => p[0])) + Math.max(...pts.map(p => p[0]))) / 2, my = (Math.min(...pts.map(p => p[1])) + Math.max(...pts.map(p => p[1]))) / 2, low = Math.min(...pts.map(p => p[1])) - my
+    pts.forEach((p, k) => { pts[k] = centre.clone().addScaledVector(east, (p[0] - mx) * big).addScaledVector(north, (p[1] - my) * big) })
     pts.forEach((p, k) => { starPos.push(p.x, p.y, p.z); starCol.push(color.r, color.g, color.b); starSize.push(k === 0 ? 1.4 : 0.8 + rnd() * 0.5) })
-    for (let k = 1; k < pts.length; k++) linePos.push(pts[k - 1].x, pts[k - 1].y, pts[k - 1].z, pts[k].x, pts[k].y, pts[k].z)
-    labelsAt.push({ name: name + '宿', at: centre.clone().addScaledVector(north, -2.4) })
+    for (let k = 1; k < pts.length; k++) {
+      // 连线是一条有宽度的光带（第八轮）：细线在大屏幕上只有一个像素，看不清
+      const a = pts[k - 1], b = pts[k], w = new T.Vector3().subVectors(b, a).normalize().cross(nrm).multiplyScalar(0.2)
+      for (const [p, s] of [[a, 1], [a, -1], [b, 1], [b, 1], [a, -1], [b, -1]]) { linePos.push(p.x + w.x * s, p.y + w.y * s, p.z + w.z * s); lineCol.push(color.r, color.g, color.b) }
+    }
+    labelsAt.push({ name: name + '宿', at: centre.clone().addScaledVector(north, low * big - 4) })
   })
+  SYMBOLS.forEach(([name], i) => labelsAt.push({ name, big: true, at: C.clone().addScaledVector(onDome((i * 7 + 3.5) / 28 * Math.PI * 2, 1.25), RD * 0.98) }))
   const sg = new T.BufferGeometry()
   sg.setAttribute('position', new T.Float32BufferAttribute(starPos, 3))
   sg.setAttribute('color', new T.Float32BufferAttribute(starCol, 3))
-  const starMat = new T.PointsMaterial({ size: 8, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: false, blending: T.AdditiveBlending, map: glowTexture() })
+  const starMat = new T.PointsMaterial({ size: 16, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: false, blending: T.AdditiveBlending, map: glowTexture() })
   const lg = new T.BufferGeometry()
   lg.setAttribute('position', new T.Float32BufferAttribute(linePos, 3))
-  const lineMat = new T.LineBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0, depthWrite: false })
+  lg.setAttribute('color', new T.Float32BufferAttribute(lineCol, 3))
+  const lineMat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false })
+  starMat.fog = false
   // 满天的小星星：铺满整个天穹，越往天顶越密一点；一小部分亮一些
   const dust = [], bright = []
   for (let i = 0; i < 2600; i++) {
@@ -579,22 +639,22 @@ export function mansionSky(cx, cy, cz, seed = 7) {
   const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(bright, 3))
   const dustMat = new T.PointsMaterial({ size: 2.2, color: 0xfff6e0, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: false, blending: T.AdditiveBlending })
   const brightMat = new T.PointsMaterial({ size: 4.5, color: 0xe8f0ff, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: false, blending: T.AdditiveBlending, map: glowTexture() })
-  const stars = new T.Points(sg, starMat), lines = new T.LineSegments(lg, lineMat), dustPts = new T.Points(dg, dustMat), brightPts = new T.Points(bg, brightMat)
+  const stars = new T.Points(sg, starMat), lines = new T.Mesh(lg, lineMat), dustPts = new T.Points(dg, dustMat), brightPts = new T.Points(bg, brightMat)
   for (const o of [stars, lines, dustPts, brightPts]) { o.frustumCulled = false; o.renderOrder = 5; group.add(o) }
-  let layer = 'lines', boost = 1
+  let layer = 'names', boost = 1, near = false
   function update(t, night) {
     const k = Math.max(0, (night - 0.35) / 0.65)
     starMat.opacity = layer === 'off' ? 0 : k
-    lineMat.opacity = layer === 'off' ? 0 : 0.5 * k
-    dustMat.opacity = Math.min(1, k * (0.6 + 0.15 * Math.sin(t * 1.3)) * boost)
-    brightMat.opacity = Math.min(1, k * (0.7 + 0.3 * Math.sin(t * 2.3)) * boost)
-    starMat.size = (8 + 1.6 * Math.sin(t * 2.1)) * (0.85 + 0.15 * boost)
+    lineMat.opacity = layer === 'off' ? 0 : 0.62 * k
+    dustMat.opacity = Math.min(1, k * (0.34 + 0.15 * Math.sin(t * 1.3)) * boost)
+    brightMat.opacity = Math.min(1, k * (0.42 + 0.16 * Math.sin(t * 2.3)) * boost)
+    starMat.size = (near ? 170 : 15) * (1 + 0.1 * Math.sin(t * 2.1)) * (0.85 + 0.15 * boost)
     brightMat.size = 4.5 * boost
     group.visible = k > 0.01
   }
   update(0, 0)
   // boost：冬天的夜里星星更亮更多（1 到 1.5）
-  return { group, update, labelsAt, setLayer: k => { layer = k }, setBoost: b => { boost = b } }
+  return { group, update, labelsAt, setLayer: k => { layer = k }, setBoost: b => { boost = b }, setNear: v => { near = v } }
 }
 
 // ---------------------------------------------------------------------------

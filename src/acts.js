@@ -19,6 +19,7 @@ import { spotIn } from './world.js'
 import { fruit } from './troop.js'
 import { cup, mesh } from './stages.js'
 import { turnGap } from './cast.js'
+import { SPECIES } from './monkeys.js'
 import { Kit, G } from './houses.js'
 
 const pick = a => a[Math.floor(Math.random() * a.length)]
@@ -28,7 +29,7 @@ const SOUR = {
   roxburgh: { name: '刺梨', color: 0xe0a030, line: '又酸又扎嘴！！' }, physalis: { name: '酸浆', color: 0xf07a2a, line: '酸酸酸酸酸！' },
 }
 
-export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains, windmill, houses, treeSpots, bubbles, clock, setSeason, cast }) {
+export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains, windmill, houses, treeSpots, bubbles, clock, setSeason, cast, herd, smalls, gear, reef, weather, more }) {
   const { wait } = me
   const orchard = PLACES.find(p => p.id === 'orchard'), snow = PLACES.find(p => p.id === 'snow')
   const wild = treeSpots.filter(t => SOUR[t.kind] && Math.hypot(t.x - orchard.x, t.z - orchard.z) < orchard.size)
@@ -173,7 +174,7 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
     return balls[balls.length - 1]
   }
   function* snowball() {
-    me.play('stand'); bits.burst(me.x, me.y + 0.1, me.z, { n: 8, speed: 0.4, up: 0.6, floor: me.y })
+    me.play('stand'); bits.burst(me.x, me.y + 0.1, me.z, { kind: 'dust', n: 5, speed: 0.4, up: 0.6, floor: me.y })
     const foe = troop.nearest(me.x, me.z, 7, ['kid', 'dad', 'mum'])
     if (foe) me.face(foe.x, foe.z)
     me.play('throw'); yield* wait(0.95)
@@ -432,7 +433,7 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
     const a = Math.atan2(me.x - F.center.x, me.z - F.center.z)
     const bx = F.center.x + Math.sin(a) * 2.15, bz = F.center.z + Math.cos(a) * 2.15, x0 = me.x, z0 = me.z
     while (t < 2.4) { const dt = yield; t += dt; const k = t / 2.4; me.play('walk', 1.1); me.x = x0 + (bx - x0) * k + Math.cos(a) * 0.18 * Math.sin(t * 5); me.z = z0 + (bz - z0) * k - Math.sin(a) * 0.18 * Math.sin(t * 5); me.roll = 0.28 * Math.sin(t * 5); me.turn = a + 0.6 * Math.sin(t * 3) }
-    me.roll = 0; me.turn = a + Math.PI; me.play('sprawl', 0.6); bits.burst(me.x, me.y + 0.05, me.z, { n: 10, color: 0xd8c8a8, speed: 0.7, up: 0.5, floor: me.y })
+    me.roll = 0; me.turn = a + Math.PI; me.play('sprawl', 0.6); bits.burst(me.x, me.y + 0.05, me.z, { kind: 'dust', n: 7, color: 0xd8c8a8, speed: 0.7, up: 0.5, floor: me.y })
     me.say('扑通'); F.kid.say('Punch 睡着啦！'); F.kid.play('cheer')
     me.shot = { yaw: F.face - 0.2, pitch: 0.72, dist: 2.2 }
     yield* wait(2.5); F.kid.play('eat'); F.mum.say('嘘，让他睡。', 3)
@@ -517,7 +518,7 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
       me.x += (mx - Math.sin(an) * r - me.x) * q; me.z += (mz - Math.cos(an) * r - me.z) * q; k.x += (mx + Math.sin(an) * r - k.x) * q; k.z += (mz + Math.cos(an) * r - k.z) * q
       me.turn = an; k.turn = an + Math.PI; k.y = world.ground(k.x, k.z, k.y + 0.3)
       me.play('wrestle', 1.5); k.play('wrestle', 1.35)
-      if (Math.random() < dt * 5) bits.burst(cx, me.y + 0.04, cz, { n: 3, color: me.snow ? 0xffffff : 0xc8b890, speed: 0.6, up: 0.5, floor: me.y })
+      if (Math.random() < dt * 4) bits.burst(cx, me.y + 0.04, cz, { kind: 'dust', n: 2, color: me.snow ? 0xffffff : 0xc8b890, speed: 0.6, up: 0.5, floor: me.y })
       if (Math.random() < dt * 0.5) (Math.random() < 0.5 ? me : k).say(pick(['嘿！', '哈！', '呀——', '不许挠痒痒！', '哎哟！']), 1)
     }
     k.play('sprawl'); k.say(pick(['我输啦！Punch 力气好大！', '哈哈哈哈投降！'])); me.play('cheer'); me.say('赢啦！'); yield* wait(2.2)
@@ -541,12 +542,122 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
       try { while (t < 3 && !f.k.go(me.x + Math.sin(me.turn) * 0.5, me.z + Math.cos(me.turn) * 0.5, 2.2, yield)) { t += 0.016; f.k.play('run', 2) } yield* playFight(f.k, () => {}) } finally { f.done() }
     })())
   }
+  // ---------------- 路过的猴子，抱一抱、一起玩（第九轮） ----------------
+  const NAME = { kid: '小猴子', mum: '猴妈妈', dad: '猴爸爸', baby: '猴宝宝' }
+  /** 离得最近、现在有空的一只：会动的大模型猴子，或者草地上、石头上的小猴子。 */
+  function someone(reach) {
+    let best = null, bd = reach
+    for (const s of smalls) { const d = dist(s, me); if (d < bd && !s.held && Math.abs(s.y - me.y) < 0.7) { bd = d; best = { s, name: s.name || SPECIES[s.species].name, small: true } } }
+    for (const A of cast.actors) {
+      const d = dist(A, me); if (d >= bd || !A.shown || !A.ready || A.lap || A.guided || A.busy || Math.abs(A.y - me.y) > 0.6 || !A.kind.startsWith('macaque')) continue
+      const pal = herd.pals.includes(A), walker = herd.walkers.find(w => w.big === A || w.kid === A)
+      if (!pal && !walker && (!A.fam || A.fam.night || A.fam.busy)) continue
+      bd = d; best = { A, name: pal ? A.name : NAME[A.role] || (A.kind === 'macaque-kid' ? '小猴子' : A.kind === 'macaque-mum' ? '猴妈妈' : '猴爸爸') }
+    }
+    return best
+  }
+  /** 把它请过来。小猴子交给 held 摆位置，大模型的标成 busy，别的剧本就先不动它。 */
+  function hold(o) {
+    if (o.small) {
+      const s = o.s, h = { x: s.x, y: s.y, z: s.z, turn: s.a ?? s.turn ?? 0, tip: 0, roll: 0 }, was = { ...h }
+      if (s.mate) { s.mate.mate = null; s.mate.mode = 'sit'; s.mate.t = 2; s.mate = null }
+      s.held = h
+      return { at: h, big: false, size: s.s ?? 0.9, play: () => {}, say: (text, sec) => bubbles.say(Object.assign(h, { tall: () => 0.5 }), text, sec),
+        done: () => { if (s.p) { s.x = h.x; s.z = h.z; s.a = h.turn; s.mode = 'glad'; s.t = 2.4; s.held = null } else { Object.assign(h, was); s.held = null } } }
+    }
+    const A = o.A, F = A.fam
+    if (F) troop.borrow(F, A); else { A.busy = true; const w = herd.walkers.find(w => w.big === A || w.kid === A); if (w) for (const k of [w.big, w.kid]) { k.busy = true; if (k !== A) k.play('cheer') } }
+    A.guided = true
+    return { at: A, big: A.kind !== 'macaque-kid', size: 1, play: (c, r) => A.play(c, r), say: (t, s) => A.say(t, s),
+      done: () => { A.guided = false; if (F) troop.giveBack(F); else { const w = herd.walkers.find(w => w.big === A || w.kid === A); if (w) { w.rest = 2; w.hi = 30; w.big.busy = w.kid.busy = false } A.busy = false } } }
+  }
+  function* hugTime(o) {
+    const k = hold(o), h = k.at
+    try {
+      let a = Math.atan2(h.x - me.x, h.z - me.z); const D = k.big ? 0.36 : 0.27
+      me.say(pick(['来，抱一个。', '过来过来，抱抱。', '我可以抱抱你吗？'])); h.turn = a + Math.PI
+      me.shot = { yaw: a + 1.35, pitch: 0.16, dist: 2.1 }
+      me.play('wave'); yield* wait(0.9)
+      yield* me.walkTo(h.x - Math.sin(a) * D, h.z - Math.cos(a) * D, { sec: 3 }); me.turn = a
+      k.say(pick(['抱！', '你身上香香的。', '好呀！', '嘿嘿，抱紧一点。']), 2.4)
+      if (k.big) k.play('hold')
+      let t = 0
+      while (t < 4.6) {
+        const dt = yield; t += dt
+        // 贴在一起，轻轻左右晃
+        const s = Math.min(1, t * 2), w = 0.07 * Math.sin(t * 2.2) * s
+        me.play('stand_hug'); me.roll = w; me.pitch = 0.1 * s
+        if (k.big) { h.turn = a + Math.PI } else if (o.small) { h.roll = -w; h.tip = 0.16 * s; h.turn = a + Math.PI } else { h.play(h.kind ? 'cheer' : 'sit', 0.4) }
+        if (t > 2 && t - dt <= 2) me.say('♥', 2)
+      }
+      me.roll = me.pitch = 0; k.say(pick(['下次还要抱。', 'Punch 最好了！', '你抱得好暖和。']), 2.6); k.play('cheer'); me.play('cheer'); yield* wait(1.8)
+    } finally { me.roll = me.pitch = 0; k.done() }
+  }
+  function* tagTime(o) {
+    // 你追我赶：它在前面跑，Punch 在后面追，追上了挠两下，一起笑倒
+    const k = hold(o), h = k.at
+    try {
+      me.say(pick(['来追！', '数三下，你先跑！'])); k.say(pick(['来追我呀！', '抓不到抓不到！'])); me.play('cheer'); k.play('cheer'); yield* wait(1)
+      let t = 0, a = Math.atan2(h.x - me.x, h.z - me.z), ph = 0; const way = Math.random() < 0.5 ? 1 : -1
+      me.shot = { pitch: 0.42, dist: 4.2 }
+      while (t < 6.5) {
+        const dt = yield; t += dt
+        const gap = dist(h, me), v = gap > 1.5 ? 1.6 : 2.3
+        a += way * dt * 0.75
+        for (const turn of [0, 0.6, -0.6, 1.3, -1.3, 2.2]) { const b = a + turn, x = h.x + Math.sin(b) * v * dt, z = h.z + Math.cos(b) * v * dt; if (!world.blocked(x + Math.sin(b) * 0.2, z + Math.cos(b) * 0.2) && world.water(x, z) === null) { a = b; h.x = x; h.z = z; break } }
+        ph += dt; h.turn = a; h.y = world.ground(h.x, h.z, h.y + 0.3) + (o.small ? 0.07 * Math.abs(Math.sin(ph * 9)) : 0); if (o.small) h.tip = 0.2; k.play('run', 1.7)
+        const b = Math.atan2(h.x - me.x, h.z - me.z), want = t > 5 ? 2.9 : 2.1
+        if (gap > 0.32) { const s = Math.min(gap - 0.3, want * dt), x = me.x + Math.sin(b) * s, z = me.z + Math.cos(b) * s; if (!world.blocked(x, z) || world.blocked(me.x, me.z)) { me.x = x; me.z = z } }
+        me.face(h.x, h.z, dt, 9); me.play('run', 1.6)
+        if (t > 5 && gap < 0.42) break
+      }
+      h.y = world.ground(h.x, h.z, h.y + 0.3); if (o.small) { h.tip = -0.5; h.turn = Math.atan2(me.x - h.x, me.z - h.z) }
+      me.say('抓到你啦！'); me.play('wrestle', 1.2); k.play('wrestle', 1.2); k.say('哈哈哈哈别挠！', 2); yield* wait(1.8)
+      me.play('cheer'); k.play('cheer'); k.say(pick(['再来一次！', '你跑得真快！', '明天换我追你。'])); yield* wait(2)
+    } finally { if (o.small) h.tip = 0; k.done() }
+  }
+
+  // ---------------- 潜水、跳水（第九轮） ----------------
+  function* plunge() {
+    me.gear = me.gearWant = 'ring'; me.keepGear = true
+    try {
+      const a = Math.atan2(reef.center.x - me.x, reef.center.z - me.z); me.turn = a; me.say('一、二、三——'); me.play('cheer'); yield* wait(1.3)
+      const x0 = me.x, z0 = me.z, y0 = me.y; me.ride = true; let t = 0
+      while (t < 0.85) { const dt = yield; t += dt; const k = Math.min(1, t / 0.85); me.x = x0 + Math.sin(a) * 2.3 * k; me.z = z0 + Math.cos(a) * 2.3 * k; me.y = y0 + 0.9 * Math.sin(k * Math.PI) * (1 - k * 0.2) - 0.35 * k }
+      bits.burst(me.x, reef.sea, me.z, { n: 46, color: 0xd8f4ff, up: 2.6, speed: 1.8, floor: reef.sea - 0.1 }); me.say('哗——啦！')
+    } finally { me.ride = false; me.keepGear = false; me.swim = true }
+  }
+  function* dive() {
+    // 换上潜水服，吸一口气，慢慢沉下去；水下还是自己游，空格浮上来
+    me.gear = 'dive'; me.keepGear = true
+    try {
+      me.say('奥兰，头盔戴好了吗？'); me.play('hug'); me.shot = { pitch: 0.15, dist: 2.2 }; yield* wait(1.8)
+      if (!me.swim) {
+        const a = Math.atan2(reef.center.x - me.x, reef.center.z - me.z), x0 = me.x, z0 = me.z, y0 = me.y; me.turn = a; me.ride = true; let t = 0; me.play('cheer')
+        while (t < 0.9) { const dt = yield; t += dt; const k = Math.min(1, t / 0.9); me.x = x0 + Math.sin(a) * 2.5 * k; me.z = z0 + Math.cos(a) * 2.5 * k; me.y = y0 + 0.8 * Math.sin(k * Math.PI) - 0.4 * k }
+        me.ride = false; bits.burst(me.x, reef.sea, me.z, { n: 40, color: 0xd8f4ff, up: 2.2, speed: 1.6, floor: reef.sea - 0.1 })
+      }
+      me.swim = true; me.diving = true; me.surface = false; me.steer = true; me.shot = null; me.pace = 0.9
+      const c = me.cam; if (c) { c.pitch = 0.06; c.dist = 2.7 }
+      ui.toast('潜下去了。自己游着看，空格浮上来', 4)
+      const talk = ['咕噜咕噜……好多鱼！', '那朵珊瑚像花。', '海龟爷爷，你好。', '奥兰，你看，光在水底跳舞。', '橙色的小鱼，是不是你的亲戚？', '这里好安静。']
+      let t = 0, n = 0
+      while (!me.surface && t < 240) {
+        const dt = yield; t += dt
+        if (gear.take()) reef.puff(me.x + Math.sin(me.turn) * 0.28, me.y + 0.45, me.z + Math.cos(me.turn) * 0.28)
+        if (t > 3 + n * 11 && n < talk.length) me.say(talk[n++], 3)
+        if (reef.deep(me.x, me.z) < 0.62) { if (t > 2) break }
+      }
+      me.say('噗哈——！'); me.diving = false; bits.burst(me.x, reef.sea, me.z, { n: 22, color: 0xd8f4ff, up: 1.6, floor: reef.sea - 0.1 }); if (c) c.pitch = 0.3
+    } finally { me.diving = false; me.steer = false; me.pace = 1; me.keepGear = false; me.ride = false; if (me.gear === 'dive') me.gear = me.gearWant || 'vest' }
+  }
+
   // 发脾气：想发多久发多久。发完了，最近的大猴子走过来坐在旁边，不说教
   me.onTemper = function* () {
     if (me.swim) { me.say(pick(['哼！', '我要把水都拍飞！'])); me.play('cheer', 2); for (let t = 0; t < 2.4;) { t += yield; if (Math.random() < 0.4) bits.burst(me.x, me.y + 0.3, me.z, { n: 5, color: 0xd8f0ff, speed: 1.2, up: 1.6 }) } return }
     me.say(pick(['我生气了！！', '就是不高兴！', '啊——！！！'])); me.play('stomp', 1.5); me.shot = { pitch: 0.2, dist: 2.5 }
-    let t = 0
-    while (t < 2.6) { const dt = yield; t += dt; if (Math.random() < dt * 8) bits.burst(me.x, me.y + 0.03, me.z, { n: 4, color: me.snow ? 0xffffff : 0xc8b890, speed: 0.7, up: 0.6, floor: me.y }) }
+    let t = 0, puff = 0
+    while (t < 2.6) { const dt = yield; t += dt; if ((puff -= dt) < 0) { puff = 0.3; bits.burst(me.x, me.y + 0.03, me.z, { kind: 'dust', n: 3, color: me.snow ? 0xffffff : 0xd0c0a0, speed: 0.8, up: 0.5, floor: me.y }) } }
     me.say('不要不要不要！'); me.play('tantrum', 1.4); yield* wait(3.4)
     const big = troop.nearest(me.x, me.z, 12, ['mum', 'dad'])
     if (big) {
@@ -564,13 +675,22 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
 
   // ---------------- 站在哪儿，能做什么 ----------------
   const peakStations = mountains.ropes.flatMap(R => [0, 1].map(i => ({ R, i, ...R.ends[i] })))
+  const plays = more(act)          // 第八轮：四季的新玩法（seasonplay.js）
   function offers() {
     const L = []
     const at = (p, r) => Math.hypot(me.x - p.x, me.z - p.z) < r
-    if (me.swim || me.air) return L
+    if (me.air || me.flying()) return L
+    if (me.swim) {
+      const D = reef.deep(me.x, me.z)
+      if (D > 0.85) L.push(act('dive', '穿上潜水服潜下去', dive))
+      L.push(me.gear === 'ring' ? { id: 'vest', label: '换上救生衣', run: () => { me.gear = me.gearWant = 'vest'; me.say('扣子扣好，奥兰也扣好。') } } : { id: 'ring', label: '套上小黄鸭泳圈', run: () => { me.gear = me.gearWant = 'ring'; me.say(pick(['嘎嘎嘎！', '小黄鸭，出发！'])) } })
+      return L
+    }
+    if (at(reef.raft, 1.4)) L.push(act('dive', '穿上潜水服潜下去', dive), act('plunge', '套上泳圈跳下水', plunge))
     if (at(deck, 4.5)) L.push(act('mill', '坐大风车', rideMill))
     for (const s of peakStations) if (at(s, 2.2) && L.length < 2) L.push(act('rope' + s.name + s.R.ends[1 - s.i].name, `坐缆车去${s.R.ends[1 - s.i].name}`, () => rideRope(s.R, s.i)))
     for (const sl of mountains.slides) { const p = sl.top ||= sl.curve.getPointAt(0); if (at(p, 2)) L.push(act('slide', '滑长滑梯', () => slideDown(sl))) }
+    L.push(...plays.offers(at))
     const C = stages.school
     if (at(C.center, 4) && !C.busy) L.push(S.hour > 7 && S.hour < 17.5 ? act('school', '带奥兰上学', goSchool) : act('school', '（放学了，白天再来）', function* () { me.say('学堂关门了，明天再来。'); yield* wait(1.4) }, { sure: true }))
     for (const st of stages.stalls) if (at(st.seat, 1.9) && L.length < 2) L.push(act('cook' + st.kind, `看大厨做${st.name}`, () => watchCook(st)))
@@ -583,6 +703,7 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
     if (Math.hypot(me.x - orchard.x, me.z - orchard.z) < orchard.size + 1) { const t = wild.filter(t => at(t, 1.5)).sort((a, b) => dist(a, me) - dist(b, me))[0]; if (t) L.push(act('steal', `偷一颗${SOUR[t.kind].name}`, () => steal(t))) }
     const big = troop.nearest(me.x, me.z, 2, ['mum', 'dad'])
     if (big && !big.fam.night) L.push(act('lap', big.role === 'mum' ? '让猴妈妈抱抱' : '让猴爸爸抱抱', () => lapTime(big)), act('feed', '把最红的果子塞给长辈', () => feedElder(big)))
+    { const o = someone(1.5); if (o) { const nm = o.name; if (!big) L.push({ id: 'hug', label: `抱抱${nm}`, run: () => me.start('抱抱', hugTime(o)) }); if (!big || big.fam.night) L.push({ id: 'tag', label: `和${nm}追着玩`, run: () => me.start('追着玩', tagTime(o)) }) } }
     if (friendNear(2.2)) L.push({ id: 'fight', label: '和小伙伴打闹', run: () => me.onPlayFight() })
     if (me.snow) L.push(act('ball', '团雪球打雪仗', snowball, { sure: true }), act('man', '堆个小雪人', snowman), act('rollsnow', '在雪里打滚', rollInSnow))
     if (L.length < 3 && (S.season === 'summer' || S.season === 'autumn')) { const t = peaches.find(t => at(t, 1.1)); if (t) L.push(act('peach', '摘个甜的吃', () => pickSweet(t))) }
@@ -594,6 +715,7 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
   const faceTo = (p, q) => ({ ...p, turn: Math.atan2(q.x - p.x, q.z - p.z) })
   const n0 = windmill.group.rotation.y
   const trips = [
+    ...plays.trips,
     ['学堂', { x: stages.school.gate.x, z: stages.school.gate.z, turn: stages.school.seat.turn }],
     ['美食天地', faceTo({ x: stages.stalls[1].seat.x + Math.sin(stages.stalls[1].turn) * 0.8, z: stages.stalls[1].seat.z + Math.cos(stages.stalls[1].turn) * 0.8 }, stages.stalls[1].center)],
     ['野果园', (() => { const t = wild.find(t => { const p = { x: t.x + 0.8, z: t.z }; return !world.blocked(p.x, p.z) }); return faceTo({ x: t.x + 0.8, z: t.z }, t) })()],
@@ -606,10 +728,13 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
     ['温泉', (() => { const p = spotIn('snow', -3.3, -1.5); return faceTo(p, spring) })()],
     ['冬天的火塘', faceTo({ x: stages.hearth.x + 1.6, z: stages.hearth.z + 1.6 }, stages.hearth), 'winter'],
     ['神树', { x: 2.6, z: 2.8, turn: -2.4 }],
+    ['潜水湾', { x: reef.raft.x, z: reef.raft.z, turn: reef.raft.turn }],
+    ['造浪池', faceTo(spotIn('water', 0.35, 1.9), spotIn('water', 1.04, 5.9))],
   ]
 
   let look = 0
   function update(dt, season, night, hour) {
+    plays.sync(season, night, hour)
     S.season = season; S.night = night; S.hour = hour
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i]

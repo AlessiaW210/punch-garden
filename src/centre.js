@@ -226,6 +226,13 @@ function moatGeometry() {
   return g
 }
 
+/** 池边那圈白石的顶面；不在石头上返回 null。给 world.js 用，Punch 才会踩在石头上而不是陷进去。 */
+export function rimTop(x, z) {
+  const r = Math.hypot(x, z)
+  if (Math.abs(r - M1 - 0.1) > 0.15) return null
+  const a = Math.atan2(x, z)
+  return turnGap(a, EXIT) * M1 < 0.75 || nearInlet(a, M1) ? null : WATER + 0.21
+}
 function moatRim(S, Lily, draw) {
   // 池外沿一圈白石，台阶两头收口
   const n = 120
@@ -459,46 +466,6 @@ function garden(S, Fl, draw) {
   return trees.filter(t => riverDist(t.x, t.z) > 2.5).map(t => ({ ...t, y: islandY(t.x, t.z), s: 0.85 + 0.25 * draw(), turn: draw() * 6.28 }))
 }
 
-/** 让一群鸟绕着自己的中心飞、扇翅膀。 */
-export function flap(flock, t) {
-  for (const b of flock) {
-    const a = b.ph + t * b.sp
-    const y = b.h + Math.sin(t * 0.7 + b.ph) * 0.6
-    b.bird.position.set(b.cx + Math.sin(a) * b.r * (1 + 0.25 * Math.sin(a * 2 + b.ph)), y, b.cz + Math.cos(a) * b.r)
-    b.bird.rotation.y = a + (b.sp > 0 ? Math.PI / 2 : -Math.PI / 2)
-    for (const [w, s] of b.wings) w.rotation.z = s * Math.sin(t * b.flap + b.ph) * 0.7
-  }
-}
-
-/** 一群绕着花园飞的鸟。 */
-export function birds(group, o = {}) {
-  const list = []
-  const n = o.n ?? 16, cx = o.x ?? 0, cz = o.z ?? 0, y0 = o.y ?? 0
-  for (let i = 0; i < n; i++) {
-    const K = new Kit()
-    const c = GARDEN.birds[i % GARDEN.birds.length]
-    K.put(G.ball, c, 0, 0, 0, 0.07, 0.06, 0.14)
-    K.put(G.ball, c, 0, 0.03, 0.12, 0.05)
-    K.put(G.cone, GARDEN.gold, 0, 0.03, 0.18, 0.015, 0.05, 0.015, 0, Math.PI / 2)
-    const body = K.mesh(new T.MeshLambertMaterial({ vertexColors: true }))
-    const wings = []
-    const bird = new T.Group()
-    bird.add(body)
-    for (const s of [-1, 1]) {
-      const w = new T.Group()
-      const KW = new Kit()
-      KW.put(G.box, c, s * 0.13, 0, 0, 0.24, 0.01, 0.1)
-      w.add(KW.mesh(new T.MeshLambertMaterial({ vertexColors: true })))
-      bird.add(w)
-      wings.push([w, s])
-    }
-    bird.scale.setScalar(1.4)
-    group.add(bird)
-    list.push({ bird, wings, cx, cz, r: (o.r0 ?? 6) + Math.random() * (o.r1 ?? 9), h: y0 + (o.h0 ?? 3.5) + Math.random() * (o.h1 ?? 4), sp: (0.25 + Math.random() * 0.2) * (i % 3 ? 1 : -1), ph: Math.random() * 6.28, flap: 8 + Math.random() * 4 })
-  }
-  return list
-}
-
 export function makeCentre(grain, treeBase) {
   const group = new T.Group()
   const draw = rng('centre')
@@ -550,7 +517,6 @@ export function makeCentre(grain, treeBase) {
     const to = { r: hi.r - 0.25, y: hi.y + 0.25 }
     screws.push(screw(group, solid, lilyMat, a, from, to))
   }
-  const flock = birds(group, { h0: 8, h1: 10, r0: 8, r1: 10 })
 
   // 神树周围往上旋的金色光点
   const motes = 160, mp = new Float32Array(motes * 3), seeds = []
@@ -575,7 +541,6 @@ export function makeCentre(grain, treeBase) {
     mist.material.size = 0.5 * pixelsPerUnit
     mist.material.opacity = 0.22 + 0.25 * dusk + 0.15 * night
     for (const s of screws) s.rotateY(dt * 1.6)
-    flap(flock, t)
     // 光点从树脚绕着树干旋上去，越高越散，升到树冠就淡掉再从下面开始
     for (let i = 0; i < motes; i++) {
       const [p0, a0, sp] = seeds[i]

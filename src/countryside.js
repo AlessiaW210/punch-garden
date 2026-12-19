@@ -220,7 +220,7 @@ export function makeCountryside(grain) {
   // 鸡和狗
   const animals = []
   const hensByKind = [0, 1, 2].map(k => hens.filter(h => h.kind === k))
-  const animalMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'leaf')
+  const animalMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'live')
   hensByKind.forEach((list, k) => {
     if (!list.length) return
     const mesh = new T.InstancedMesh(chickenGeo(FARM.hens[k]), animalMat, list.length)
@@ -262,5 +262,13 @@ export function makeCountryside(grain) {
   function setSeason(key) {
     for (const crop of CROPS) if (cropMats[crop]) { const want = c.set(LOOK[crop]?.[key] ?? FARM.crop[crop]).clone(), base = c.set(FARM.crop[crop]); cropMats[crop].color.setRGB(want.r / base.r, want.g / base.g, want.b / Math.max(0.02, base.b)); cropMats[crop + 'Mesh'].visible = !(key === 'winter' && crop === 'sunflower') }
   }
-  return { group, update, treeSpots, setSeason }
+  /** 世界造好以后，鸡和狗按脚下真正的高度重新站一遍（场地的地板、石头都比草地高）；站的地方有东西就挪到旁边。 */
+  function stand(world) {
+    for (const a of animals) for (const s of a.list) {
+      for (let k = 0; k < 40 && (world.blocked(s.x, s.z) || world.water(s.x, s.z) !== null); k++) { const w = k * 2.4, r = 0.2 + k * 0.05; s.x += Math.sin(w) * r; s.z += Math.cos(w) * r }
+      s.y = world.ground(s.x, s.z)
+    }
+    return animals
+  }
+  return { group, update, treeSpots, setSeason, stand }
 }

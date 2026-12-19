@@ -69,9 +69,9 @@ export function makeLabels() {
   function update(zoom, night = 0, view = null) {
     for (const l of list) {
       if (view) {
-        const d = eye.copy(l.s.position).sub(view.position).length(), far = l.size > 1 ? 34 : l.size > 0.8 ? 60 : 9
+        const d = eye.copy(l.s.position).sub(view.position).length(), far = l.group === 'mansions' ? 150 : l.size > 1 ? 34 : l.size > 0.8 ? 60 : 9
         const hide = (l.night && night < 0.5) || (l.group && off.has(l.group))
-        const f = hide ? 0 : 0.9 * Math.min(1, Math.max(0, (far - d) / (far * 0.3))) * Math.min(1, Math.max(0, (d - 2.2) / 1.5)), k = d * 0.034
+        const f = hide ? 0 : 0.9 * Math.min(1, Math.max(0, (far - d) / (far * 0.3))) * Math.min(1, Math.max(0, (d - 2.2) / 1.5)), k = d * (l.group === 'mansions' ? 0.027 * l.size / 0.8 : 0.034)
         l.s.scale.set(k * l.aspect, k, 1); l.s.material.opacity = f; l.s.visible = f > 0.02
         if (l.subS) l.subS.visible = false
         continue

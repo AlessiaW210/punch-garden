@@ -7,8 +7,11 @@ import * as T from 'three'
 import { rng } from './kit/tools.js'
 import { Kit, G, shade } from './houses.js'
 import { COLOR, TREE } from './palette.js'
+import { sprayGeometry, sprayMaterial } from './sprays.js'
 
 const up = new T.Vector3(0, 1, 0)
+const REDS = [0xd62a1a, 0xe84a1c, 0xb81e24, 0xf0762a, 0xcf2438, 0xe23a16], GOLDS = [0xffd42a, 0xffe650, 0xfac41e]
+const SUMMER = { sakura: [0xe878b4, 3], magnolia: [0x9a78e0, 3], tamarind: [0xf0562a, 4], peach: [0xf09a6a, 1], willow: [0xa8d850, 2], maple: [0x8cc84a, 2], pomegranate: [0xf0683a, 2] }
 const SNOWY = new T.Color(0xf4f7fc), COLD = new T.Color(0xc6d2ea)
 const EVERGREEN = { cedar: 0x2f5a42, cypress: 0x274f38, pine: 0x2c5640, osmanthus: 0x34603c, bayberry: 0x335c3e, bamboo: 0x5a8a48, palm: 0x527a3e }
 const PLUM = ['peach', 'sakura', 'greenplum', 'magnolia']
@@ -25,6 +28,24 @@ function trunk(K, color, x0, z0, h, r, lean, draw, segs = 4) {
     x = nx; y = ny; z = nz
   }
   return [x, y, z]
+}
+
+// 树冠表面一片片翘起来的叶子（第八轮）：走近了看，树冠不再是几个光圆球。数字是每个球上贴几片、叶子多大
+const LEAFY = { maple: [64, 0.15], ginkgo: [46, 0.11], sakura: [46, 0.09], osmanthus: [34, 0.1], peach: [40, 0.09], magnolia: [34, 0.12], hawthorn: [36, 0.09], pomegranate: [36, 0.09], fig: [30, 0.14], tamarind: [34, 0.09], greenplum: [36, 0.09], roxburgh: [30, 0.08], bayberry: [34, 0.1] }
+// 哪种树用哪一格叶子：0 枫叶，1 银杏，2 普通叶，3 花
+const SPRAY = { maple: 0, ginkgo: 1, sakura: 3, peach: 3, magnolia: 2 }
+/** 把树冠里的球都拿掉，换成一蓬蓬叶片卡片，再从树干往每一蓬伸一根枝。 */
+function leafy(W, C, kind, draw) {
+  const balls = C.parts.filter(p => p[0] === G.ball); C.parts = C.parts.filter(p => p[0] !== G.ball)
+  const s = new T.Vector3(), c = new T.Vector3(), thick = LEAFY[kind][0] / 46
+  let low = 1e9; for (const b of balls) low = Math.min(low, c.setFromMatrixPosition(b[2]).y)
+  const bark = kind === 'sakura' ? TREE.cherryBark : kind === 'peach' || kind === 'greenplum' ? TREE.peachBark : TREE.bark
+  const clumps = balls.map((b, i) => {
+    s.setFromMatrixScale(b[2]); c.setFromMatrixPosition(b[2]); const r = Math.cbrt(s.x * s.y * s.z)
+    if (kind !== 'maple' && i % 2 === 0 && Math.hypot(c.x, c.z) > 0.25) W.beam(bark, [c.x * 0.2, low * 0.7 + c.y * 0.15, c.z * 0.2], [c.x * 0.92, c.y, c.z * 0.92], 0.028)
+    return { m: b[2], n: Math.max(6, Math.round(11 * thick)), size: 0.34 + r * 0.85, flat: kind === 'maple' ? 1.5 : 0.5 }
+  })
+  return sprayGeometry(clumps, SPRAY[kind] ?? 2, draw)
 }
 
 const BUILD = {
@@ -161,11 +182,20 @@ const BUILD = {
     }
   },
   maple(W, C, draw) {
-    const top = trunk(W, TREE.bark, 0, 0, 1.6, 0.13, 0.25, draw)
-    for (let i = 0; i < 14; i++) {
-      const a = draw() * 6.28, d = draw() * 0.8
-      C.put(G.ball, 0.82 + 0.18 * draw(), top[0] + Math.cos(a) * d, top[1] + 0.3 + draw() * 1.0, top[2] + Math.sin(a) * d, 0.5 + draw() * 0.15)
+    // 第九轮重做：干低低地分成几股，斜着往外伸，每股又分两三叉；叶子一层一层平平地铺在枝头，层和层之间透着光
+    const base = trunk(W, TREE.bark, 0, 0, 0.75, 0.13, 0.12, draw, 3)
+    for (let k = 0; k < 6; k++) {
+      const a = k / 6 * 6.28 + draw() * 0.7, high = k % 3, L = 0.95 - high * 0.22 + draw() * 0.25, y = base[1] + 0.45 + high * 0.48 + draw() * 0.15
+      const knee = [base[0] + Math.cos(a) * L * 0.42, base[1] + (y - base[1]) * 0.62, base[2] + Math.sin(a) * L * 0.42], end = [base[0] + Math.cos(a) * L, y, base[2] + Math.sin(a) * L]
+      W.beam(TREE.bark, base, knee, 0.062 - high * 0.008); W.beam(TREE.bark, knee, end, 0.04)
+      for (let j = 0; j < 3; j++) {
+        const b = a + (j - 1) * 0.75 + (draw() - 0.5) * 0.4, l = 0.34 + draw() * 0.2, p = [end[0] + Math.cos(b) * l, end[1] + (draw() - 0.35) * 0.2, end[2] + Math.sin(b) * l]
+        W.beam(TREE.bark, end, p, 0.02); C.put(G.ball, 1, p[0], p[1] + 0.05, p[2], 0.44 + draw() * 0.12, 0.13, 0.44 + draw() * 0.12)
+      }
+      C.put(G.ball, 1, knee[0], knee[1] + 0.4, knee[2], 0.36, 0.12, 0.36)
     }
+    W.beam(TREE.bark, base, [base[0], base[1] + 1.35, base[2]], 0.045)
+    for (let j = 0; j < 4; j++) { const b = j * 1.57 + draw(); C.put(G.ball, 1, base[0] + Math.cos(b) * 0.28, base[1] + 1.4 + draw() * 0.28, base[2] + Math.sin(b) * 0.28, 0.4, 0.14, 0.4) }
   },
   // 第五轮：山间的新树种
   sakura(W, C, draw) {
@@ -194,8 +224,8 @@ const BUILD = {
       const a = draw() * 6.28, e = draw() * 1.4 - 0.2, d = 0.55
       C.put(G.ball, 0.78 + 0.14 * draw(), Math.cos(a) * Math.cos(e) * d, 1.15 + Math.sin(e) * d * 0.9, Math.sin(a) * Math.cos(e) * d, 0.42)
     }
-    for (let i = 0; i < 40; i++) {
-      const a = draw() * 6.28, e = draw() * 1.3 - 0.2, d = 0.9
+    for (let i = 0; i < 130; i++) {
+      const a = draw() * 6.28, e = draw() * 1.6 - 0.35, d = 0.95
       W.put(G.ball, shade(TREE.osmanthus, 0.85 + 0.3 * draw()), Math.cos(a) * Math.cos(e) * d, 1.15 + Math.sin(e) * d * 0.85, Math.sin(a) * Math.cos(e) * d, 0.04)
     }
   },
@@ -257,8 +287,9 @@ function model(kind) {
   if (cache[kind]) return cache[kind]
   const draw = rng('tree-' + kind), W = new Kit(), C = new Kit()
   BUILD[kind](W, C, draw)
-  const wood = W.mesh(null).geometry, crown = C.mesh(null).geometry
-  return (cache[kind] = { wood, crown })
+  const cards = LEAFY[kind] ? leafy(W, C, kind, rng('leafy-' + kind)) : null
+  const wood = W.mesh(null).geometry, crown = C.parts.length ? C.mesh(null).geometry : null
+  return (cache[kind] = { wood, crown, cards })
 }
 
 /**
@@ -266,30 +297,41 @@ function model(kind) {
  */
 export function makeTrees(grain, spots) {
   const group = new T.Group()
-  const woodMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'walls')
-  const crownMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'leaf')
+  const woodMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'bark')
+  const crownMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 'leaf')
+  const sprayMat = sprayMaterial(grain)
   const byKind = {}
-  for (const s of spots) (byKind[s.kind] ||= []).push(s)
+  // 按 40 见方的区块拆开（第八轮）：镜头和影子看不到的区块整块不画，省一大半
+  const count = {}
+  for (const s of spots) { s.k = count[s.kind] = (count[s.kind] ?? -1) + 1; (byKind[s.kind + '|' + Math.floor((s.x + 120) / 40) + '|' + Math.floor((s.z + 120) / 40)] ||= []).push(s) }
   const crowns = []
   const m = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), at = new T.Vector3()
-  for (const [kind, list] of Object.entries(byKind)) {
-    const { wood, crown } = model(kind)
+  for (const [key, list] of Object.entries(byKind)) {
+    const kind = key.split('|')[0]
+    const { wood, crown, cards } = model(kind)
     const W = new T.InstancedMesh(wood, woodMat, list.length)
-    const C = new T.InstancedMesh(crown, crownMat, list.length)
+    const tops = [[crown, crownMat], [cards, sprayMat]].filter(x => x[0]).map(([g, mat]) => new T.InstancedMesh(g, mat, list.length))
     list.forEach((s, i) => {
       m.compose(at.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.turn ?? 0), sc.setScalar(s.s ?? 1))
       W.setMatrixAt(i, m)
-      C.setMatrixAt(i, m)
-      C.setColorAt(i, new T.Color(0xffffff))
+      for (const C of tops) { C.setMatrixAt(i, m); C.setColorAt(i, new T.Color(0xffffff)) }
     })
-    for (const mesh of [W, C]) { mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh) }
-    crowns.push({ kind, mesh: C, list })
+    for (const mesh of [W, ...tops]) { mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh) }
+    for (const mesh of tops) crowns.push({ kind, mesh, list })
   }
   const tint = new T.Color()
+  // 樱、桃只有春天（和冬天的梅）是花，别的季节换成叶子那一格
+  function blossom(kind, on) {
+    const M = cache[kind]; if (!M || !M.cards) return
+    const U = M.cards.attributes.uv; M.bloom ??= true; if (M.bloom === on) return
+    for (let i = 0; i < U.count; i++) U.setX(i, U.getX(i) + (on ? 0.5 : -0.5)); U.needsUpdate = true; M.bloom = on
+  }
   function setSeason(key) {
+    for (const k of ['sakura', 'peach']) blossom(k, key === 'spring' || key === 'winter' || (key === 'summer' && !!SUMMER[k]))
     for (const { kind, mesh, list } of crowns) {
       const base = TREE.tint[kind][key]
-      list.forEach((s, i) => {
+      list.forEach((s, n) => {
+        const i = s.k
         // 每棵树颜色差一点点
         const j = ((i * 7919) % 97) / 97
         tint.set(base).multiplyScalar(0.9 + 0.2 * j)
@@ -303,12 +345,27 @@ export function makeTrees(grain, spots) {
           else if (RUSSET[kind] && i % 2) tint.set(RUSSET[kind]).multiplyScalar(0.85 + 0.3 * j)
           else tint.lerp(i % 2 ? SNOWY : COLD, 0.55)
         }
-        mesh.setColorAt(i, tint)
+        // 第八轮：秋天的枫有朱红、绯红、橙红，银杏有深有浅的金；夏天不再一片绿，
+        // 樱树开成粉紫的紫薇，玉兰那一片开成蓝紫的蓝花楹，酸角开成火红的凤凰木
+        if (key === 'autumn' && kind === 'maple') tint.set(REDS[i % REDS.length]).multiplyScalar(0.92 + 0.2 * j)
+        else if (key === 'autumn' && kind === 'ginkgo') tint.set(GOLDS[i % GOLDS.length]).multiplyScalar(1.12 + 0.14 * j)
+        else if (key === 'autumn' && kind === 'sakura' && i % 2) tint.set(0xe0643a)
+        else if (key === 'summer' && SUMMER[kind] && i % 5 < SUMMER[kind][1]) tint.set(SUMMER[kind][0]).multiplyScalar(0.88 + 0.22 * j)
+        mesh.setColorAt(n, tint)
       })
       mesh.instanceColor.needsUpdate = true
     }
   }
-  return { group, setSeason }
+  // 秋天的阳光透过叶子，背光的一面也是亮的红（emissive 跟着树的颜色走不了，给一点暖光就够）
+  return { group, setSeason, setNight: n => { sprayMat.userData.thru.value = 0.24 * (1 - n) + 0.02 }, glow: (c, k) => { crownMat.emissive.set(c).multiplyScalar(k); sprayMat.emissive.copy(crownMat.emissive) } }
+}
+
+/** 鸟能停的地方：这种树树冠上面几个点（树自己的坐标）。 */
+const perches = {}
+export function perchAt(spot, n) {
+  const list = perches[spot.kind] ||= (() => { const M = model(spot.kind), P = (M.cards || M.crown).attributes.position, best = Array(8).fill(null); for (let i = 0; i < P.count; i += 3) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.floor((Math.atan2(x, z) / 6.2832 + 1) * 8) % 8; if (!best[k] || y > best[k][1]) best[k] = [x, y, z] } return best.filter(Boolean) })()
+  const p = list[n % list.length], s = spot.s ?? 1, c = Math.cos(spot.turn ?? 0), q = Math.sin(spot.turn ?? 0)
+  return { x: spot.x + (p[0] * c + p[2] * q) * s, y: spot.y + p[1] * s - 0.02, z: spot.z + (p[2] * c - p[0] * q) * s }
 }
 
 export const TREE_KINDS = Object.keys(BUILD)

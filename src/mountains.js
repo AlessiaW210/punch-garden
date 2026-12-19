@@ -11,9 +11,8 @@ import { Kit, G } from './houses.js'
 import { PEAK, GARDEN } from './palette.js'
 import { MOUNTAINS, MOUNTAIN_THEMES, HUAGUO, LAKES, pathDist, placeDist, riverDist, lakeDist } from './layout.js'
 import { makeBlooms, scatterClumps } from './blooms.js'
-import { islandY, shapeH } from './island.js'
+import { islandY, shapeH, ROCKS } from './island.js'
 import { SPECIES } from './monkeys.js'
-import { birds, flap } from './centre.js'
 
 // 外圈的山名和住的猴子（花果山另算）
 // 每座山上种什么树、种多少，山脚开什么颜色的花
@@ -214,13 +213,18 @@ export function makeMountains(grain) {
       const x = H.cliff.x + side.x * u + dir.x * v, z = H.cliff.z + side.z * u + dir.z * v
       if (lakeDist(x, z).d < -0.3) continue
       const s = 0.3 + draw() * 0.5
-      K.put(G.ball, PEAK.rock, x, islandY(x, z) + s * 0.2, z, s * 1.4, s, s * 1.2, draw() * 6)
+      K.put(G.ball, PEAK.rock, x, islandY(x, z) + s * 0.2, z, s * 1.4, s, s * 1.2, draw() * 6); ROCKS.push([x, islandY(x, z) + s * 0.2, z, s * 1.3, s, s * 1.3])
     }
     for (let k = 0; k < 22; k++) {
       const u = (draw() - 0.5) * cliffW * 0.9
       if (Math.abs(u) < cw * 0.5) continue
       const len = 2 + draw() * 6, x = H.cliff.x + side.x * u + dir.x * 0.4, z = H.cliff.z + side.z * u + dir.z * 0.4
-      for (let j = 0; j < len / 0.3; j++) K.put(G.ball, j % 3 ? GARDEN.ivy : GARDEN.ivyLight, x + Math.sin(j * 0.6) * 0.08, cliffBase + cliffH * 0.9 - j * 0.3, z, 0.18, 0.16, 0.12)
+      // 垂下来的藤：一根细藤，两边长着一片片心形的叶子（第九轮，原来是一串绿球）
+      for (let j = 0; j < len / 0.3; j++) {
+        const y0 = cliffBase + cliffH * 0.9 - j * 0.3, sway = k => x + Math.sin(k * 0.6) * 0.08, taper = 1 - 0.5 * j / (len / 0.3)
+        K.beam(0x5a6a34, [sway(j), y0 + 0.15, z], [sway(j + 1), y0 - 0.15, z], 0.022)
+        for (let q = 0; q < 4; q++) { const a = j * 1.9 + q * 1.57; K.put(G.ball, (j + q) % 3 ? GARDEN.ivy : GARDEN.ivyLight, sway(j) + Math.sin(a) * 0.14, y0 - q * 0.07, z + Math.cos(a) * 0.14, 0.12 * taper, 0.17 * taper, 0.022, a, 0.6) }
+      }
     }
     // 崖上石缝里坐着几只猴子，隔着水帘往外看
     for (let k = 0; k < 10; k++) {
@@ -545,8 +549,6 @@ export function makeMountains(grain) {
     group.add(pond)
   }
 
-  // 花果山的鸟：在桃林和水帘前穿来穿去
-  const flock = birds(group, { n: 18, x: H.cliff.x + dir.x * 6, z: H.cliff.z + dir.z * 6, y: cliffBase, r0: 4, r1: 12, h0: 2, h1: 9 })
   // 光点：水帘前的水汽里、桃林里轻轻闪
   const motes = 260, mp = new Float32Array(motes * 3), seeds = []
   for (let i = 0; i < motes; i++) {
@@ -567,7 +569,6 @@ export function makeMountains(grain) {
     fallMat.uniforms.time.value = t
     curtainMat.uniforms.time.value = t
     if (H.caveMat) H.caveMat.emissiveIntensity = 0.05 + night * 0.6
-    flap(flock, t)
     seeds.forEach(([x, y, z, ph], i) => {
       mp[i * 3] = x + Math.sin(t * 0.3 + ph) * 0.4
       mp[i * 3 + 1] = y + Math.sin(t * 0.5 + ph * 2) * 0.3

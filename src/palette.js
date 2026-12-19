@@ -195,9 +195,9 @@ export const MORANDI = {
 
 export const PLACE_STYLE = {
   ground: { 'village-east': 0xe6dccb, 'village-west': 0xe8d6c8, food: 0xc8805a, swing: 0x8fbf6a,
-    water: 0x8fd0d8, stars: 0x3f4f80, orchard: 0x8aa858, snow: 0xf4f6fa },
+    water: 0xe6d8b8, stars: 0x3f4f80, orchard: 0x8aa858, snow: 0xf4f6fa },
   groundRing: { 'village-east': 0xc8b8a8, 'village-west': 0xc9b0a8, food: 0xa8603e, swing: 0xf2c84a,
-    water: 0x5fb0c8, stars: 0xe8c15a, orchard: 0x6a8a40, snow: 0xd8e2ee },
+    water: 0xcdbb94, stars: 0xe8c15a, orchard: 0x6a8a40, snow: 0xd8e2ee },
   adobe: [0xe8d2b0, 0xf2e6d0, 0xd8a880, 0xf0dcc0, 0xe0b890],
   adobeTrim: 0xb88a5a, shutter: [0x3f7fb0, 0x3f9a8a, 0xc8603a],
   dome: [0x3f7fb0, 0xf2e6d0, 0x5aa0a0],

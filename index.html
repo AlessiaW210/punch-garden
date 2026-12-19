@@ -52,6 +52,7 @@
   #acts .act { font-size: 15px; padding: 10px 14px; }
   #mood { position: fixed; right: 18px; bottom: 22px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 180px); }
   #mood button { padding: 7px 10px; }
+  #mood #do-pace { background: #6a8a36; color: #fffbea; } #mood #do-pace.fast { background: #e8843a; }
   #mood kbd { background: #b8a888; margin-right: 5px; }
   #stick { position: fixed; left: 26px; bottom: 26px; width: 116px; height: 116px; border-radius: 50%; background: rgba(255, 250, 240, 0.28); box-shadow: inset 0 0 0 2px rgba(255, 250, 240, 0.65); touch-action: none; }
   #stick i { position: absolute; left: 33px; top: 33px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 250, 240, 0.88); box-shadow: 0 2px 10px rgba(40, 30, 20, 0.25); }
@@ -65,6 +66,12 @@
   #bubbles { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
   .bubble { position: absolute; left: 0; top: 0; background: rgba(255, 252, 244, 0.95); color: #4a3424; font-size: 14px; line-height: 1.4; padding: 6px 12px; border-radius: 14px 14px 14px 4px; white-space: nowrap; box-shadow: 0 2px 12px rgba(40, 30, 20, 0.2); }
   .bubble.tiny { color: #d8404a; font-size: 17px; padding: 4px 10px; }
+  #find-punch { position: fixed; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0; background: none; z-index: 2; }
+  #find-punch span { background: #e8843a; color: #fffaf0; font-size: 13px; font-weight: 600; padding: 4px 11px; border-radius: 999px; box-shadow: 0 2px 10px rgba(40, 30, 20, 0.3); white-space: nowrap; }
+  #find-punch:hover span { background: #d8742a; }
+  #find-punch i { width: 0; height: 0; border: 6px solid transparent; border-top-color: #e8843a; border-bottom: 0; transform-origin: 50% 50%; }
+  .playing #find-punch { display: none; }
+  #panel { z-index: 3; max-height: calc(100vh - 56px); overflow: hidden auto; }
   @media (max-width: 760px) {
     #play-top { flex-wrap: wrap; max-width: calc(100vw - 28px); }
     #toast { top: 64px; border-radius: 16px; }
@@ -94,10 +101,11 @@
   <input id="hour" type="range" min="0" max="23.99" step="0.05" value="7.5">
   <div class="row"><span>时间</span><button data-speed="pause">停</button><button data-speed="slow" class="on">慢慢过</button><button data-speed="fast">快快过</button></div>
   <div class="row"><span>四季</span><button data-season="spring">春</button><button data-season="summer">夏</button><button data-season="autumn">秋</button><button data-season="winter">冬</button></div>
+  <div class="row"><span>天气</span><button data-sky="auto" class="on">随它变</button><button data-sky="fair">晴</button><button data-sky="rain">下雨</button></div>
   <div class="row watch"><span>转动</span><button id="spin" class="on">转</button></div>
   <div class="row watch"><span>比例</span><button id="punch" class="on">Punch</button></div>
   <div class="row"><span>声音</span><button data-sound="off" class="on">关</button><button data-sound="on">蛙声、炉火、水声</button></div>
-  <div class="row"><span>星图</span><button data-stars="off">关</button><button data-stars="lines" class="on">星座连线</button><button data-stars="names">连线和名字</button></div>
+  <div class="row"><span>星图</span><button data-stars="off">关</button><button data-stars="lines">星座连线</button><button data-stars="names" class="on">连线和名字</button></div>
   <div class="label watch">去哪里</div>
   <div id="places" class="watch"><button id="tour">三层推进</button><button id="follow">跟着 Punch 和奥兰</button></div>
   <div class="label watch">神奇的叶子（点一片，它会长大）</div>
@@ -105,6 +113,7 @@
 </div>
 <div id="card"><h2></h2><p></p></div>
 <div id="bubbles"></div>
+<button id="find-punch" aria-label="飞到 Punch 身边"><span>Punch 在这儿</span><i></i></button>
 <div id="play">
   <div id="play-top">
     <button id="leave-play">回去看全岛</button>
@@ -116,7 +125,7 @@
   <div id="acts"></div>
   <div id="ask"></div>
   <div id="mood">
-    <button id="do-no"><kbd>N</kbd>说不</button><button id="do-temper"><kbd>B</kbd>发脾气</button><button id="do-fight"><kbd>F</kbd>打闹</button><button id="do-oran"><kbd>H</kbd>奥兰</button><button id="do-sit"><kbd>C</kbd>坐下</button><button id="do-jump"><kbd>空格</kbd>跳</button>
+    <button id="do-pace"><kbd>Q</kbd><span>散步中</span></button><button id="do-spot"><kbd>P</kbd>找 Punch</button><button id="do-no"><kbd>N</kbd>说不</button><button id="do-temper"><kbd>B</kbd>发脾气</button><button id="do-fight"><kbd>F</kbd>打闹</button><button id="do-oran"><kbd>H</kbd>奥兰</button><button id="do-sit"><kbd>C</kbd>坐下</button><button id="do-jump"><kbd>空格</kbd>跳</button>
   </div>
 </div>
 <script type="module" src="./src/main.js"></script>
