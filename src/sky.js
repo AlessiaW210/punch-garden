@@ -51,11 +51,13 @@ export function makeClouds(scene) {
   const mesh = new T.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = -5; scene.add(mesh)
   const c = new T.Color(), v = new T.Vector3(), rows = Array.from({ length: N }, () => ({ d: 0, v: new Float32Array(8) })), WHITE = new T.Color(0xffffff)
   let t = 0
-  return { mesh, list, update(dt, cover, camera, play, L, sunDir, gust = 1) {
+  return { mesh, list, update(dt, cover, camera, play, L, sunDir, gust = 1, pour = 0, flash = 0) {
     t += dt
     const dir = camera.getWorldDirection(v).clone(), cam = camera.position, seen = play ? 1 : smooth(0.34, 0.2, camera.zoom)
     mesh.visible = seen > 0.01; if (!mesh.visible) return
     u.lit.value.copy(WHITE).lerp(L.sun, 0.35).multiplyScalar((1.02 - 0.72 * L.night) * (1 - 0.42 * cover)); u.shade.value.copy(L.bg).lerp(c.set(0xc4d4ec), 0.5).lerp(WHITE, 0.42 * (1 - L.night) * (1 - cover)).multiplyScalar((0.94 - 0.58 * L.night) * (1 - 0.36 * cover)); u.sun.value.copy(sunDir)
+    // 暴雨的云压得又低又暗，带一点青；闪电一亮，云从里面透出淡紫的光（第十轮）
+    if (pour > 0.01) { u.lit.value.multiply(c.setRGB(1 - 0.5 * pour, 1 - 0.45 * pour, 1 - 0.36 * pour)); u.shade.value.multiply(c.setRGB(1 - 0.58 * pour, 1 - 0.52 * pour, 1 - 0.42 * pour)) } if (flash > 0.01) { u.lit.value.lerp(c.setRGB(1, 0.98, 1.1), 0.6 * flash); u.shade.value.lerp(c.setRGB(0.8, 0.8, 1), 0.45 * flash) }
     let k = 0
     for (const C of list) {
       C.x += WIND.x * C.sp * gust * dt; C.z += WIND.z * C.sp * gust * dt

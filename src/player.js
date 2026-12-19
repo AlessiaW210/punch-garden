@@ -21,6 +21,7 @@ export const REF = 10      // 透视镜头下，光点的大小按离镜头 10 �
 // 奥兰在 Punch 身边的位置（Punch 自己的坐标，面朝 +z）
 const ORAN = {
   hug: { pos: [0, 0.02, 0.2], turn: Math.PI, scale: 0.72 },
+  carry: { pos: [0, 0.31, 0.2], turn: Math.PI, scale: 0.6 },     // 第十轮：站着、走着的时候抱在胸口，脚离地
   back: { pos: [0, 0.3, -0.17], turn: 0, scale: 0.66 },
   drag: { pos: [0.3, 0, -0.52], turn: 0.15, scale: 0.8 },
   walk: { pos: [0.46, 0, -0.05], turn: 0, scale: 0.85 },
@@ -105,7 +106,7 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
   })
   dom.addEventListener('pointerup', e => {
     if (!me.on || !fingers.delete(e.pointerId)) return
-    if (moved < 6 && !me.act) go = groundAt(e.clientX, e.clientY)
+    if (moved < 6 && !me.act) { go = groundAt(e.clientX, e.clientY); if (go && !me.swim) go.ways = world.route(me.x, me.z, go.x, go.z) }
   })
   dom.addEventListener('pointercancel', e => fingers.delete(e.pointerId))
   dom.addEventListener('wheel', e => { if (me.on) { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)) } }, { passive: false })
@@ -177,21 +178,29 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
   me.wait = function* (sec) { let t = 0; while (t < sec) t += yield }
   /** 自己走到 (x, z)；被挡住走不动就算到了（最多 sec 秒）。 */
   me.walkTo = function* (x, z, o = {}) {
+    // 第十轮：先在地图上找一条绕得开墙和桌子的路，再一段一段走过去；实在走不到，最后轻轻跳一下过去，不从东西里面穿
     let t = 0, stuck = 0
-    const stop = o.stop ?? 0.07
-    while (Math.hypot(x - me.x, z - me.z) > stop && t < (o.sec ?? 6)) {
+    const stop = o.stop ?? 0.07, D0 = Math.hypot(x - me.x, z - me.z), ways = D0 > 0.5 && D0 < 18 && !me.swim ? world.route(me.x, me.z, x, z) || [] : []
+    while (t < (o.sec ?? 6) + D0 * 0.4 && stuck < 1.4) {
+      while (ways.length && Math.hypot(ways[0][0] - me.x, ways[0][1] - me.z) < 0.16) ways.shift()
+      const gx = ways.length ? ways[0][0] : x, gz = ways.length ? ways[0][1] : z
+      if (!ways.length && Math.hypot(x - me.x, z - me.z) <= stop) break
       const dt = yield
       t += dt
-      const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz), s = Math.min(d, (o.run ? RUN : WALK) * dt)
-      // 路上有东西就绕开；绕了一秒多还没绕过去，或者已经到跟前了，就直接过去
+      const dx = gx - me.x, dz = gz - me.z, d = Math.hypot(dx, dz) || 1e-6, s = Math.min(d, (o.run ? RUN : WALK) * dt)
       const nx = me.x + dx / d * s, nz = me.z + dz / d * s
-      if (d > 0.8 && stuck < 1.2 && solid(nx, nz, dx / d, dz / d)) {
-        stuck += dt; const g = around(dx / d, dz / d, s); if (g) { me.x = g[0]; me.z = g[1] }
-      } else { me.x = nx; me.z = nz }
+      if (solid(nx, nz, dx / d, dz / d)) { stuck += dt; if (!ways.length && d < 0.45) break; const g = around(dx / d, dz / d, s); if (g) { me.x = g[0]; me.z = g[1] } } else { me.x = nx; me.z = nz }
       me.turn += turnGap(Math.atan2(dx, dz) - me.turn) * Math.min(1, dt * 10)
       me.play(o.run ? 'run' : me.oran === 'hug' && me.night < 0.5 ? 'carry' : 'walk', o.run ? 2.1 : 1.8)
     }
+    if (Math.hypot(x - me.x, z - me.z) > 0.12) yield* me.hop(x, z)
     me.x = x; me.z = z
+  }
+  /** 跳一个弧线过去（上船、下船、坐上凳子）。y 不给就是那里的地面。 */
+  me.hop = function* (x, z, y = world.ground(x, z, me.y + 0.5), high = 0.35) {
+    const x0 = me.x, z0 = me.z, y0 = me.y, was = me.ride, D = Math.hypot(x - x0, z - z0), dur = 0.42 + D * 0.16, a = D > 0.05 ? Math.atan2(x - x0, z - z0) : me.turn
+    let t = 0; me.ride = true; me.play('cheer', 0.9)
+    try { while (t < dur) { const dt = yield; t += dt; const k = Math.min(1, t / dur); me.x = x0 + (x - x0) * k; me.z = z0 + (z - z0) * k; me.y = y0 + (y - y0) * k + (high + D * 0.1) * Math.sin(k * Math.PI); me.turn += turnGap(a - me.turn) * Math.min(1, dt * 12) } } finally { me.ride = was }
   }
   me.face = (x, z, dt = 1, rate = 8) => { me.turn += turnGap(Math.atan2(x - me.x, z - me.z) - me.turn) * Math.min(1, dt * rate) }
 
@@ -210,6 +219,7 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
   me.stop = stopAct
 
   let held = null
+  me.handR = () => S.punch && S.punch.root.getObjectByName('handR')
   me.give = mesh => {
     if (held) held.removeFromParent()
     held = mesh
@@ -257,10 +267,11 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
   Object.assign(me, { jump, sayNo, temper, switchOran, sitDown })
 
   // ---------- 走不过去的东西（第九轮）：墙、树干、柱子、比膝盖高的石头、别的猴子 ----------
-  me.bodies = []          // 身边的猴子 [{ x, z, r }]，main.js 每帧给
+  me.bodies = []          // 身边的猴子、船 [{ x, z, r }]，main.js 每帧给
   function solid(x, z, ux, uz) {
     if (!world.inside(x, z)) return true
-    if (world.blocked(x, z) && !world.blocked(me.x, me.z)) return true
+    const hit = me.swim ? world.wetBlocked : world.blocked
+    if (hit(x, z) && !hit(me.x, me.z)) return true
     if (mountainH(x, z) < 2.5 && !me.swim) { const px = x + ux * 0.14, pz = z + uz * 0.14, s = world.stone(px, pz); if (s !== null && s - me.y > 0.26 && s - world.ground(me.x, me.z, me.y + 0.3) > 0.26) return true }
     for (const b of me.bodies) { const d = Math.hypot(x - b.x, z - b.z); if (d < b.r && d < Math.hypot(me.x - b.x, me.z - b.z)) return true }
     return false
@@ -338,10 +349,12 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
       dx = fx * w.y - fz * w.x; dz = fz * w.y + fx * w.x
       want = Math.hypot(dx, dz); run = w.run
     } else if (go) {
-      dx = go.x - me.x; dz = go.z - me.z
+      while (go.ways && go.ways.length && Math.hypot(go.ways[0][0] - me.x, go.ways[0][1] - me.z) < 0.16) go.ways.shift()
+      const next = go.ways && go.ways.length ? { x: go.ways[0][0], z: go.ways[0][1] } : go
+      dx = next.x - me.x; dz = next.z - me.z
       const d = Math.hypot(dx, dz)
       go.left -= dt
-      if (d < 0.1 || go.left < 0) go = null; else { dx /= d; dz /= d; want = 1; run = go.run }
+      if ((next === go && d < 0.1) || go.left < 0) go = null; else { dx /= d; dz /= d; want = 1; run = go.run }
     }
     if (me.dizzy > 0 && want) { const a = 0.9 * Math.sin(performance.now() / 420); const c = Math.cos(a), s = Math.sin(a);[dx, dz] = [dx * c + dz * s, dz * c - dx * s]; run = false }
     const moving = want > 0.05
@@ -389,7 +402,7 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
     me.swim = wet !== null && now < wet - (was ? 0.14 : 0.2) && me.y < wet + 0.15
     if (me.swim) wallAhead = 0
     if (me.swim && !was) { bits.burst(me.x, wet, me.z, { n: 18, color: 0xd8f0ff, up: 1.8, floor: wet - 0.1 }); if (Math.random() < 0.6) me.say(pick(['哗啦！', '水好凉！'])) }
-    const floor = me.diving && wet !== null ? Math.min(wet - 0.5, Math.max(now + 0.2, me.diveY ?? now + 0.45)) + 0.03 * Math.sin(performance.now() / 700) : me.swim ? Math.max(now, wet - (me.gear === 'ring' ? 0.3 : 0.24)) + 0.02 * Math.sin(performance.now() / 600) : now
+    const floor = me.diving && wet !== null ? Math.min(wet - 0.5, Math.max(now + 0.2, me.diveY ?? now + 0.45)) + 0.03 * Math.sin(performance.now() / 700) : me.swim ? Math.max(now, wet - (me.gear === 'ring' ? 0.24 : 0.15)) + 0.02 * Math.sin(performance.now() / 600) : now
     if (me.air) {
       me.vy -= G * dt; me.y += me.vy * dt
       if (me.vy < 0 && me.y <= floor) { me.y = floor; me.air = false; me.vy = 0; if (me.snow) bits.burst(me.x, me.y, me.z, { kind: 'dust', n: 6, speed: 0.6, up: 0.5, floor: me.y }) }
@@ -467,12 +480,23 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
     if (me.clip === 'stand' && me.oran === 'drag') { S.oran.play('limp', 0.3); return { pos: [0.34, 0, 0.05], turn: 0.2, scale: 0.8 } }
     if (me.clip === 'drag') { S.oran.play('dragged', 0.3, me.rate); return ORAN.drag }
     if (['tantrum', 'sprawl'].includes(me.clip)) { S.oran.play('limp'); return ORAN.side }
-    S.oran.play(busyHands ? 'hug' : 'limp', 0.3)
-    return busyHands ? ORAN.back : ORAN.hug
+    const seated = ['hug', 'sit', 'hold', 'sleep'].includes(me.clip)
+    S.oran.play(busyHands || !seated ? 'hug' : 'limp', 0.3)
+    return busyHands ? ORAN.back : seated ? ORAN.hug : ORAN.carry
   }
 
   // ---------- 镜头 ----------
   const want = new T.Vector3(), dir = new T.Vector3(), tmp = new T.Vector3()
+  /** 从 Punch 往镜头的方向看，能退多远不碰到东西。五条线里三条被挡才算，细杆子不算。 */
+  function clearTo(s, reach) {
+    const rx = Math.cos(cam.yaw) * 0.17, rz = -Math.sin(cam.yaw) * 0.17
+    for (let d = 0.45; d <= reach + 0.01; d += 0.17) {
+      const x = cam.look.x + s.x * d, y = cam.look.y + s.y * d, z = cam.look.z + s.z * d
+      if (y < Math.max(world.ground(x, z, y), me.diving ? -99 : world.water(x, z) ?? -99) + 0.1) return Math.max(0.7, d - 0.2)
+      if ((world.solidAt(x, y, z) ? 1 : 0) + (world.solidAt(x + rx, y, z + rz) ? 1 : 0) + (world.solidAt(x - rx, y, z - rz) ? 1 : 0) + (world.solidAt(x, y + 0.17, z) ? 1 : 0) + (world.solidAt(x, y - 0.17, z) ? 1 : 0) >= 3) return Math.max(0.75, d - 0.25)
+    }
+    return reach
+  }
   function follow(dt, snap = false) {
     const flying = S.where === 'flying'
     const g = friends.group.position
@@ -499,11 +523,15 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
     const up = Math.max(0, -pitch), low01 = Math.min(1, up / 1.2)
     const seat = pitch >= 0 ? dir : tmp.set(Math.sin(cam.yaw), 0, Math.cos(cam.yaw))
     const reach = pitch >= 0 ? dist : dist * (1 - 0.45 * low01)
+    // 第十轮：镜头碰到墙、船、屋檐就抬高一点从上面看，抬高也不行就靠近一点，不再把东西变透明
     let free = reach
-    for (let d = 0.5; d <= reach + 0.01; d += 0.3) {
-      const x = cam.look.x + seat.x * d, y = cam.look.y + seat.y * d, z = cam.look.z + seat.z * d
-      if (y < Math.max(world.ground(x, z, y), me.diving ? -99 : world.water(x, z) ?? -99) + 0.1) { free = Math.max(0.7, d - 0.3); break }
-    }
+    if (pitch >= 0) {
+      let pickLift = 0, most = -1
+      for (const L of flying ? [0] : [0, 0.22, 0.45, 0.7]) { const e = Math.min(1.45, pitch + L); seat.set(Math.sin(cam.yaw) * Math.cos(e), Math.sin(e), Math.cos(cam.yaw) * Math.cos(e)); const f = clearTo(seat, reach); if (f > most + 0.25) { most = f; pickLift = L } if (f >= Math.min(reach, 2.4) - 0.01) break }
+      cam.lift = snap ? pickLift : (cam.lift || 0) + (pickLift - (cam.lift || 0)) * Math.min(1, dt * (pickLift > (cam.lift || 0) ? 6 : 1.2))
+      const e = Math.min(1.45, pitch + cam.lift); seat.set(Math.sin(cam.yaw) * Math.cos(e), Math.sin(e), Math.cos(cam.yaw) * Math.cos(e))
+      free = clearTo(seat, reach)
+    } else free = clearTo(seat, reach)
     cam.real += (free - cam.real) * Math.min(1, snap ? 1 : dt * (free < cam.real ? 14 : 2.5))
     camera.position.copy(cam.look).addScaledVector(seat, cam.real)
     if (pitch < 0) camera.position.y -= 0.22 * Math.min(1, up * 3)
@@ -530,7 +558,7 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
   const starShape = new T.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = i % 2 ? 0.45 : 1; i ? starShape.lineTo(Math.sin(a) * r, Math.cos(a) * r) : starShape.moveTo(0, 1) }
   const star = new T.Mesh(new T.ExtrudeGeometry(starShape, { depth: 0.3, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 2 }).translate(0, 0, -0.15), new T.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.92, depthTest: false, fog: false }))
   halo.visible = star.visible = false; halo.renderOrder = 5; star.renderOrder = 9; scene.add(halo, star)
-  let flash = 0, markT = 0
+  let flash = 0, markT = 0, calm = 1
   me.spot = () => { if (!me.on) return; flash = 2.4; cam.pitch = 0.3; cam.dist = 3.1; cam.yaw = me.turn + Math.PI; cam.touched = 0; me.say('我在这儿！') }
   function mark(dt) {
     markT += dt; flash = Math.max(0, flash - dt)
@@ -538,7 +566,7 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
     halo.visible = !me.swim && !me.air && !me.ride && S.where !== 'flying'; star.visible = true
     const e = 0.3, gx = world.ground(g.x + e, g.z, g.y + 0.3) - world.ground(g.x - e, g.z, g.y + 0.3), gz = world.ground(g.x, g.z + e, g.y + 0.3) - world.ground(g.x, g.z - e, g.y + 0.3)
     if (Math.abs(gx) < 0.9 && Math.abs(gz) < 0.9) halo.quaternion.slerp(Q.setFromUnitVectors(UP, P3.set(-gx, 2 * e, -gz).normalize()), Math.min(1, dt * 10))
-    halo.position.set(g.x, g.y + 0.05, g.z); halo.scale.setScalar(1 + 0.06 * Math.sin(markT * 2.4) + 0.8 * f); halo.material.uniforms.k.value = 0.5 + 0.12 * Math.sin(markT * 2.4) + f
+    halo.position.set(g.x, g.y + 0.05, g.z); halo.scale.setScalar(1 + 0.06 * Math.sin(markT * 2.4) + 0.8 * f); calm += ((me.speed < 0.5 ? 1 : 0) - calm) * Math.min(1, dt * (me.speed < 0.5 ? 2 : 9)); halo.material.uniforms.k.value = (0.5 + 0.12 * Math.sin(markT * 2.4)) * calm + f
     // 离镜头远就大一点，保持看得清
     const far = camera.position.distanceTo(g), k = 0.026 * Math.max(1, far / 4) * (1 + 1.6 * f)
     star.position.set(g.x, g.y + 0.78 + 0.02 * Math.sin(markT * 2), g.z); star.scale.setScalar(k); star.rotation.y = markT * 1.2
@@ -559,7 +587,7 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
     S.control = control
     S.heightOf = (x, z) => world.ground(x, z)
     S.speak = text => me.say(text, 3)
-    S.landed = end => { me.x = end.x; me.z = end.z; me.y = world.ground(end.x, end.z); me.turn = end.turn ?? me.turn; S.where = 'free'; cam.yaw = me.turn + Math.PI }
+    S.landed = end => { me.x = end.x; me.z = end.z; me.y = world.ground(end.x, end.z); me.turn = end.turn ?? me.turn; S.where = 'free'; cam.yaw = me.turn + Math.PI; if (end.walk) go = { ...end.walk, run: false, left: 12, ways: world.route(me.x, me.z, end.walk.x, end.walk.z) } }
     cam.yaw = me.turn + Math.PI; cam.pitch = 0.3; cam.dist = cam.real = 3.1
     tidy(); follow(0, true)
     return true

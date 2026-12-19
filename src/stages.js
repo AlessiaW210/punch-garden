@@ -166,7 +166,7 @@ export function makeStages({ scene, grain, cast, world, mountains, treeSpots }) 
     ticks.push((dt, night) => {
       const P = out.park
       P.night = night > 0.8
-      for (const k of kids) { k.shown = !P.night; if (!P.up) k.y = world.ground(k.x, k.z, k.y + 0.3) }
+      for (const k of kids) { k.roams = true; k.shown = !P.night; if (!P.up) k.y = world.ground(k.x, k.z, k.y + 0.3) }
       if (P.busy) { play = null; return }
       play ||= chase()
       if (play.next(dt).done) play = null

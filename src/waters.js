@@ -7,7 +7,7 @@
 import * as T from 'three'
 import { rng } from './kit/tools.js'
 import { Kit, G, shade } from './houses.js'
-import { LAYOUT, LAKES, RIVER_LINES, ROAD_LINES, DOCK, SEA_TURN, coastR, riverDist, riverNearest, lakeDist } from './layout.js'
+import { WETLAND, LAYOUT, LAKES, RIVER_LINES, ROAD_LINES, DOCK, SEA_TURN, coastR, riverDist, riverNearest, lakeDist } from './layout.js'
 import { islandY, inSea } from './island.js'
 import { COLOR, GARDEN } from './palette.js'
 
@@ -75,10 +75,10 @@ export function bridgeY(x, z) {
 
 function flowMaterial(color, deep) {
   return new T.ShaderMaterial({
-    uniforms: { time: { value: 0 }, c0: { value: new T.Color(color) }, c1: { value: new T.Color(deep) }, sky: { value: new T.Color(0xdde8f0) }, glow: { value: 0 } },
-    vertexShader: `attribute float along; attribute float side; varying float vA; varying float vS; varying vec3 vW;
-      void main(){ vA = along; vS = side; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float time; uniform vec3 c0; uniform vec3 c1; uniform vec3 sky; uniform float glow; varying float vA; varying float vS; varying vec3 vW;
+    uniforms: { time: { value: 0 }, c0: { value: new T.Color(color) }, c1: { value: new T.Color(deep) }, sky: { value: new T.Color(0xdde8f0) }, glow: { value: 0 }, dim: { value: 1 } },
+    vertexShader: `attribute float along; attribute float side; attribute float gone; varying float vF; varying float vA; varying float vS; varying vec3 vW;
+      void main(){ vF = 1.0 - gone; vA = along; vS = side; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float time; uniform vec3 c0; uniform vec3 c1; uniform vec3 sky; uniform float glow, dim; varying float vF; varying float vA; varying float vS; varying vec3 vW;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -91,9 +91,11 @@ function flowMaterial(color, deep) {
         col += vec3(1.0, 0.97, 0.9) * smoothstep(0.35, 0.7, f) * 0.35;
         col += vec3(0.9, 0.95, 1.0) * smoothstep(0.8, 1.0, edge) * 0.25;
         col += vec3(1.0, 0.8, 0.5) * glow * 0.12;
-        gl_FragColor = vec4(col, 0.92);
+        if (vF < 0.04) discard;
+        gl_FragColor = vec4(col * dim * mix(vec3(0.82, 0.92, 1.0), vec3(1.0), dim), 0.94 * vF);
       }`,
-    transparent: true, depthWrite: false,
+    // 第十轮：水面自己也算深度。原来不算，接触阴影会给水下的身子描一圈边，看起来像半透明的影子
+    transparent: true, depthWrite: true,
   })
 }
 
@@ -104,19 +106,20 @@ export function makeWaters(grain) {
   // 河面：沿河的中线铺一条带子，两边比河宽多一点（伸进岸里，被岸遮住）
   const riverMat = flowMaterial(GARDEN.water, GARDEN.waterDeep)
   for (const L of RIVER_LINES) {
-    const pos = [], along = [], side = [], idx = []
+    const pos = [], along = [], side = [], idx = [], gone = []      // gone：出了海口就淡掉，融进海里（第十轮）
     L.line.forEach((p, i) => {
       const w = p.w + 0.55, nx = p.dz, nz = -p.dx
-      for (const s of [-1, 1]) { pos.push(p.x + nx * w * s, p.level, p.z + nz * w * s); along.push(p.s); side.push(s) }
+      for (const s of [-1, 1]) { pos.push(p.x + nx * w * s, p.level, p.z + nz * w * s); along.push(p.s); side.push(s); gone.push(Math.min(1, Math.max(0, (Math.hypot(p.x, p.z) - coastR(p.x, p.z) + 4) / 6, -0.15 - lakeDist(p.x, p.z).d / 2.6))) }
       if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) }
     })
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
     g.setAttribute('along', new T.Float32BufferAttribute(along, 1))
     g.setAttribute('side', new T.Float32BufferAttribute(side, 1))
+    g.setAttribute('gone', new T.Float32BufferAttribute(gone, 1))
     g.setIndex(idx)
     const m = new T.Mesh(g, riverMat)
-    m.renderOrder = 1
+    m.renderOrder = 1.5; m.position.y = 0.012      // 流进湖里的那一段慢慢淡掉，和湖接上
     group.add(m)
   }
 
@@ -143,7 +146,7 @@ export function makeWaters(grain) {
     const a0 = SEA_TURN - 1.6, a1 = SEA_TURN + 1.6
     for (let i = 0; i <= seg; i++) {
       const a = a0 + (a1 - a0) * i / seg, sx = Math.sin(a), sz = Math.cos(a)
-      const inner = Math.min(R - 2, coastR(sx * 60, sz * 60) - 16)
+      const dw = Math.abs(((a - WETLAND.turn + Math.PI * 3) % (Math.PI * 2)) - Math.PI), inner = Math.min(R - 2, coastR(sx * 60, sz * 60) - 16, dw < 0.3 ? 65 : 999)      // 湿地那一段，水一直漫到里面
       pos.push(sx * inner, LAYOUT.sea, sz * inner, sx * (R + 0.05), LAYOUT.sea, sz * (R + 0.05))
       if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3) }
     }
@@ -269,8 +272,9 @@ export function makeWaters(grain) {
   group.add(lights)
 
   let t = 0
-  function update(dt, night, sky) {
+  function update(dt, night, sky, gloom = 0) {
     t += dt
+    riverMat.uniforms.dim.value = lakeMat.uniforms.dim.value = 1 - gloom      // 阴天、暴雨时水面跟着天色暗下来
     riverMat.uniforms.time.value = t
     riverMat.uniforms.glow.value = night
     lakeMat.uniforms.time.value = t * 0.35
@@ -280,12 +284,12 @@ export function makeWaters(grain) {
     if (sky) {
       riverMat.uniforms.sky.value.copy(sky)
       lakeMat.uniforms.sky.value.copy(sky)
-      seaMat.color.set(0x4fb0c8).lerp(sky, 0.25)
+      seaMat.color.set(0x4fb0c8).lerp(sky, 0.25).multiplyScalar(1 - 0.6 * gloom)
     }
     for (const { m, b } of boatGroup) {
       m.position.y = LAYOUT.sea + 0.12 + 0.05 * Math.sin(t * 1.1 + b.ph)
       m.rotation.z = 0.05 * Math.sin(t * 0.9 + b.ph)
     }
   }
-  return { group, update }
+  return { group, update, boats, boatMeshes: boatGroup.map(b => b.m) }
 }

@@ -7,7 +7,7 @@ import { Batch, rng, smooth } from './kit/tools.js'
 import { COLOR, SEASONS } from './palette.js'
 import { SIZE } from './scale.js'
 import { meadowAt } from './meadows.js'
-import { LAYOUT, PLACES, MOUNTAINS, HUAGUO, LAKES, RIVER_LINES, SEA_TURN, pathDist, placeDist, baseLift, coastR, riverDist, riverNearest, lakeDist } from './layout.js'
+import { LAYOUT, PLACES, MOUNTAINS, HUAGUO, LAKES, RIVER_LINES, SEA_TURN, pathDist, placeDist, pavedDist, wetlandK, WETLAND, BEACH, baseLift, coastR, riverDist, riverNearest, lakeDist } from './layout.js'
 
 const R = LAYOUT.island
 
@@ -135,6 +135,16 @@ for (const L of LAKES) {
   L.level = n && riverDist(L.x, L.z) < 12 ? n.level : dryY(L.x, L.z) - 0.4
 }
 
+// 第十轮：河从山上流进镜湖，原来水面平平地悬在湖的上空，透过它能看见底下的荷叶；现在贴着岸坡一级级落进湖里
+for (const L of LAKES) if (!L.pool) for (const R of RIVER_LINES) {
+  let low = 1e9
+  for (const p of R.line) {
+    const q = lakeDist(p.x, p.z)
+    if (q.lake === L && q.d < 6) p.level = Math.min(p.level, L.level + 0.02 + Math.max(0, q.d - 0.1) * 0.5)
+    low = p.level = Math.min(low, p.level)
+  }
+}
+
 // 草地网格：从高台墙脚一圈圈铺到岛边，靠里密、靠外疏。网格只算一次，画的和踩的是同一张（第八轮）。
 const RINGS = 300, SEG = 900, R0 = SIZE.stage + 0.1
 let land = null
@@ -188,9 +198,13 @@ function trueY(x, z) {
   if (ld < 6) y = Math.min(y, ld < 0 ? lake.level - 0.12 - 0.3 * smooth(0, -2.5, ld) : lake.level - 0.08 + ld * 0.5)
   // 海湾：沙滩慢慢没进海里
   const cr = coastR(x, z)
-  if (r > cr - 12) y = Math.max(LAYOUT.sea - 1.6, Math.min(y, LAYOUT.sea + 0.25 + (cr - r) * 0.16))
+  const shore = r > cr - 12
+  if (shore) y = Math.max(LAYOUT.sea - 1.6, Math.min(y, LAYOUT.sea + 0.25 + (cr - r) * 0.16))
+  // 候鸟湿地：一汪一汪的浅水，中间露着草墩（第十轮）
+  const wk = wetlandK(x, z)
+  if (wk > 0 && r < cr + 2) y += (Math.max(LAYOUT.sea - 0.3, LAYOUT.sea - 0.05 + 0.24 * Math.sin(x * 0.62 + 1.3 * Math.sin(z * 0.31)) * Math.cos(z * 0.55 + Math.sin(x * 0.27)) + 0.07 * Math.sin(x * 1.7 + z * 1.3)) - y) * wk
   // 别处的岛边略微翘起来，好立石栏
-  else y += 0.15 * smooth(R - 3, R, r)
+  if (!shore) y += 0.15 * smooth(R - 3, R, r)
   return y
 }
 
@@ -219,7 +233,7 @@ export function makeIsland(grain) {
       const x = Math.cos(a) * r, z = Math.sin(a) * r
       pos.push(x, land[(i * seg + j) * 3 + 1], z)
       const patch = 0.5 + 0.5 * Math.sin(x * 0.31 + 0.4) * Math.cos(z * 0.27 - 0.7) * Math.sin(x * 0.11 - z * 0.13)
-      const pd = pathDist(x, z), pl = placeDist(x, z).d
+      const pd = pathDist(x, z), pl = pavedDist(x, z).d, wk = wetlandK(x, z)
       const y = pos[pos.length - 2]
       const sea = smooth(-0.2, 1.2, r - (coastR(x, z) - 6)), rd = riverDist(x, z), ld = lakeDist(x, z).d
       info.push({
@@ -227,7 +241,8 @@ export function makeIsland(grain) {
         path: Math.max(smooth(LAYOUT.pathWidth + 0.12, LAYOUT.pathWidth - 0.12, pd), smooth(0.3, -0.3, pl)),
         high: smooth(4, 14, mountainH(x, z)),
         tint: mountainTint(x, y, z),
-        sand: Math.max(sea, smooth(1.2, -0.5, ld) * 0.8),
+        marsh: wk * smooth(-0.14, 0.1, y - LAYOUT.sea),
+        sand: Math.max(sea, smooth(1.2, -0.5, ld) * 0.8, smooth(10.5, 8, Math.hypot(x - BEACH.x, z - BEACH.z))) * (1 - wk),
         wet: Math.max(smooth(3.5, 0.5, rd), smooth(2, 0, ld), smooth(0.6, -0.4, y - LAYOUT.sea - 0.2)),
       })
     }
@@ -258,6 +273,7 @@ export function makeIsland(grain) {
       if (bloom) { const q = (v.meadow ??= meadowAt(P.getX(k), P.getZ(k)) || 0); if (q) c.lerp(tone.set(q.m.soil), q.k * bloom) }      // 花海的底色（第八轮）
       c.lerp(wet, 0.6 * v.wet)
       c.lerp(sand, v.sand)
+      if (v.marsh) c.lerp(tone.set({ spring: 0x7f9a4a, summer: 0x5f8a3c, autumn: 0xb08a48, winter: 0x9a8c70 }[season]), 0.75 * v.marsh)
       c.lerp(paving, v.path)
       c.multiplyScalar(0.94 + 0.08 * Math.sin(k * 0.37))
       col.setXYZ(k, c.r, c.g, c.b)

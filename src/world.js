@@ -6,7 +6,7 @@
 //       看离地 0.25 到 0.75 这一段哪里有东西，印进一张 0.2 一格的格子，不用一栋一栋地写。
 // 山一律可以爬，石头也可以爬。
 // 这个文件是自己新写的。
-import { PLACES, LAYOUT, HUAGUO, riverDist, riverNearest, lakeDist, coastR } from './layout.js'
+import { PLACES, LAYOUT, HUAGUO, riverDist, riverNearest, lakeDist, coastR, wetlandK } from './layout.js'
 import { walkY } from './routes.js'
 import { islandY, ROCKS } from './island.js'
 import { bumpAt } from './bumpy.js'
@@ -73,6 +73,62 @@ export function makeWorld({ solidGeometry, treeSpots, bumps, decks, circles = []
 
   // 高出地面的水池（造浪池）：自己说某个位置的池底多高、水面多高
   const pools = []
+  // ---------- 第十轮：水面上的船、木筏、桩子（游泳的时候挡路），和半空里的东西（镜头和降落要躲开） ----------
+  const wetWalls = new Set(), wetAt = new Map()
+  const waterIn = (i, j) => { const k = key(i, j); let v = wetAt.get(k); if (v === undefined) wetAt.set(k, v = water((i + 0.5) * CELL - 130, (j + 0.5) * CELL - 130) ?? -999); return v }
+  /** 把网格上的点一颗颗撒出来：f(x, y, z)。 */
+  function sprinkle(m, gap, f, cap = 60) {
+    m.updateWorldMatrix(true, false)
+    const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count, E = m.matrixWorld.elements, v = new Float64Array(P.count * 3)
+    for (let k = 0; k < P.count; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k); v[k * 3] = E[0] * x + E[4] * y + E[8] * z + E[12]; v[k * 3 + 1] = E[1] * x + E[5] * y + E[9] * z + E[13]; v[k * 3 + 2] = E[2] * x + E[6] * y + E[10] * z + E[14] }
+    for (let t = 0; t < n; t += 3) {
+      const a = (I ? I.getX(t) : t) * 3, b = (I ? I.getX(t + 1) : t + 1) * 3, c = (I ? I.getX(t + 2) : t + 2) * 3
+      const big = Math.max(Math.hypot(v[b] - v[a], v[b + 1] - v[a + 1], v[b + 2] - v[a + 2]), Math.hypot(v[c] - v[a], v[c + 1] - v[a + 1], v[c + 2] - v[a + 2]), Math.hypot(v[c] - v[b], v[c + 1] - v[b + 1], v[c + 2] - v[b + 2]))
+      const q = Math.min(cap, Math.max(1, Math.ceil(big / gap)))
+      for (let i = 0; i <= q; i++) for (let j = 0; j <= q - i; j++) { const u = i / q, w = j / q, o = 1 - u - w; f(v[a] * o + v[b] * u + v[c] * w, v[a + 1] * o + v[b + 1] * u + v[c + 1] * w, v[a + 2] * o + v[b + 2] * u + v[c + 2] * w) }
+    }
+  }
+  function addWet(meshes) { for (const m of meshes) sprinkle(m, 0.16, (x, y, z) => { const i = at(x), j = at(z), w = waterIn(i, j); if (y > w - 0.2 && y < w + 0.32) wetWalls.add(key(i, j)) }) }
+  const wetBlocked = (x, z) => wetWalls.has(key(at(x), at(z)))
+  const V = 0.25, VN = 1000, VH = 220, air = new Uint32Array(Math.ceil(VN * VN * VH / 32))
+  const bit = (x, y, z) => { const i = Math.floor((x + 125) / V), j = Math.floor((z + 125) / V), k = Math.floor((y + 4) / V); return i < 0 || j < 0 || k < 0 || i >= VN || j >= VN || k >= VH ? -1 : (i * VN + j) * VH + k }
+  /** 房子、亭子、栏杆、小摊、灯杆占的地方，印进一张 0.25 一格的立体格子。 */
+  function addAir(meshes) {
+    const low = new Map(), g0 = (x, z) => { const k = key(at(x), at(z)); let v = low.get(k); if (v === undefined) low.set(k, v = ground(x, z, -1e9)); return v }
+    for (const m of meshes) sprinkle(m, 0.2, (x, y, z) => { if (y < g0(x, z) + 0.28) return; const b = bit(x, y, z); if (b >= 0) air[b >>> 5] |= 1 << (b & 31) })
+  }
+  const solidAt = (x, y, z) => { const b = bit(x, y, z); return b >= 0 && (air[b >>> 5] >>> (b & 31) & 1) === 1 }
+  const tallOf = { cedar: 5, cypress: 4.4, palm: 4.2, bamboo: 4.4, pine: 4 }
+  const canopies = new Map(); for (const t of treeSpots) if (t.kind !== 'physalis') { const s = t.s ?? 1, r = (t.kind === 'cypress' ? 0.6 : 1.35) * s; put(canopies, t.x, t.z, r + 0.4, { x: t.x, z: t.z, r, top: t.y + (tallOf[t.kind] ?? 2.9) * s }) }
+  /** 以 (x, y, z) 为中心、半径 r 的一个球里有没有东西：墙、屋顶、树冠。 */
+  function full(x, y, z, r = 0.5) {
+    const L = canopies.get(key(bin(x), bin(z))); if (L && L.some(c => y < c.top + r && Math.hypot(x - c.x, z - c.z) < c.r + r * 0.7)) return true
+    if (y < ground(x, z, y) + 0.05) return true
+    for (let a = 0; a < 6; a++) { const u = Math.sin(a * 1.047) * r, w = Math.cos(a * 1.047) * r; if (solidAt(x + u, y, z + w) || solidAt(x + u * 0.5, y + r * 0.5, z + w * 0.5)) return true }
+    return solidAt(x, y, z) || solidAt(x, y + r, z)
+  }
+  /** 这一点的正上方 h 以内都空着吗。 */
+  const openSky = (x, z, h = 9, r = 0.9) => { const g = ground(x, z, 1e9); for (let y = 0.5; y < h; y += 0.45) if (full(x, g + y, z, y < 1.2 ? 0.35 : r)) return false; return true }
+  /** 找一个头顶空着、能站人、离 (x, z) 最近的地方降落。 */
+  function landing(x, z) {
+    for (let k = 0; k < 170; k++) { const a = k * 2.39996, r = 0.62 * Math.sqrt(k), X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (blocked(X, Z) || !inside(X, Z)) continue; const w = water(X, Z); if (w !== null && ground(X, Z) < w + 0.02) continue; if (openSky(X, Z)) return { x: X, z: Z } }
+    return { x, z }
+  }
+  /** 从一处走到另一处：在 0.2 一格的地图上找一条不穿过东西的路。返回几个拐点；找不到就是 null。 */
+  function route(x0, z0, x1, z1) {
+    const pad = 22, i0 = at(x0), j0 = at(z0), i1 = at(x1), j1 = at(z1), lo = Math.min(i0, i1) - pad, lj = Math.min(j0, j1) - pad, w = Math.abs(i1 - i0) + 2 * pad + 1, h = Math.abs(j1 - j0) + 2 * pad + 1
+    if (w * h > 60000) return null
+    const C = v => (v + 0.5) * CELL - 130, from = new Int32Array(w * h).fill(-2), Q = [(i0 - lo) * h + j0 - lj]; from[Q[0]] = -1
+    let best = Q[0], bd = 1e9
+    for (let q = 0; q < Q.length; q++) {
+      const c = Q[q], i = Math.floor(c / h), j = c % h, d = Math.hypot(i + lo - i1, j + lj - j1); if (d < bd) { bd = d; best = c } if (d < 0.5) break
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= w || J >= h) continue; const n = I * h + J; if (from[n] !== -2 || blocked(C(I + lo), C(J + lj)) || (a && b && (blocked(C(i + lo), C(J + lj)) || blocked(C(I + lo), C(j + lj))))) continue; from[n] = c; Q.push(n) }
+    }
+    const pts = []; for (let c = best; c >= 0; c = from[c]) pts.push([C(Math.floor(c / h) + lo), C(c % h + lj)]); pts.reverse()
+    const sees = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < d; s += 0.1) if (blocked(a[0] + (b[0] - a[0]) * s / d, a[1] + (b[1] - a[1]) * s / d)) return false; return true }
+    const out = []; let k = 0; while (k < pts.length - 1) { let n = pts.length - 1; while (n > k + 1 && !sees(pts[k], pts[n])) n--; out.push(pts[n]); k = n }
+    return out
+  }
   function ground(x, z, now = 1e9) {
     let y = null
     for (const P of pools) { const b = P.bed(x, z); if (b !== null) return b }
@@ -143,7 +199,7 @@ export function makeWorld({ solidGeometry, treeSpots, bumps, decks, circles = []
     const { d, lake } = lakeDist(x, z)
     if (n && riverDist(x, z) < n.w + 0.2) return d < 0.6 && lake ? Math.max(n.level, lake.level) : n.level   // 河流进湖里的地方取高的那一层
     if (d < 0.3 && lake) return lake.level
-    if (r > coastR(x, z) - 8) return LAYOUT.sea
+    if (r > coastR(x, z) - 8 || wetlandK(x, z) > 0.3) return LAYOUT.sea
     return null
   }
 
@@ -155,5 +211,5 @@ export function makeWorld({ solidGeometry, treeSpots, bumps, decks, circles = []
   /** 在哪块场地里面：东西多，跑得慢一点。 */
   const snug = (x, z) => floors.some(f => Math.hypot(x - f.x, z - f.z) < f.size - 0.4)
   const addCircle = c => put(trunks, c.x, c.z, c.r, c)   // c.on 可以让它只在某个季节挡路
-  return { snug, pools, stone, addSolids, addBox, clearAt, bumpAt, ground, water, blocked, inside, decks, HUAGUO, addCircle }
+  return { snug, pools, stone, addSolids, addBox, clearAt, addWet, wetBlocked, addAir, solidAt, full, openSky, landing, route, bumpAt, ground, water, blocked, inside, decks, HUAGUO, addCircle }
 }

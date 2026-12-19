@@ -8,7 +8,7 @@ import * as T from 'three'
 import { rng, glowTexture, smooth } from './kit/tools.js'
 import { Kit, G, shade } from './houses.js'
 import { GROVE } from './groves.js'
-import { MOUNTAINS, LAKES } from './layout.js'
+import { MOUNTAINS, LAKES, LAYOUT, placeDist, coastR } from './layout.js'
 import { islandY } from './island.js'
 import { mapleLeafGeometry } from './sprays.js'
 import { oneBird } from './birds.js'
@@ -100,8 +100,8 @@ export function makeAutumn({ scene, grain, world, bits }) {
 
   // ---------- 山脚的薄雾 ----------
   const mistMat = new T.SpriteMaterial({ map: glowTexture(), color: 0xf6f2f0, transparent: true, opacity: 0.2, depthWrite: false, fog: false }), mist = []
-  for (const m of MOUNTAINS.filter(m => m.outer)) for (let k = 0; k < 3; k++) { const a = draw() * TAU, r = m.r * (0.8 + 0.4 * draw()), x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r, s = new T.Sprite(mistMat); s.position.set(x, islandY(x, z) + 1.4, z); s.scale.set(17 + draw() * 9, 4 + draw() * 1.5, 1); s.renderOrder = 6; group.add(s); mist.push({ s, x, ph: draw() * 6 }) }
-  for (const Q of LAKES) { const s = new T.Sprite(mistMat); s.position.set(Q.x, Q.level + 0.9, Q.z); s.scale.set(Q.rx * 2.4, 2.4, 1); s.renderOrder = 6; group.add(s); mist.push({ s, x: Q.x, ph: 2 }) }
+  for (const m of MOUNTAINS.filter(m => m.outer)) for (let k = 0; k < 3; k++) { const a = draw() * TAU, r = m.r * (0.8 + 0.4 * draw()), x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r, s = new T.Sprite(mistMat), wide = 17 + draw() * 9, tall = 4 + draw() * 1.5; if (placeDist(x, z).d < 12 || Math.hypot(x, z) > coastR(x, z) - 14) continue; s.position.set(x, Math.max(islandY(x, z), LAYOUT.sea) + tall * 0.46, z); s.scale.set(wide, tall, 1); s.renderOrder = 6; group.add(s); mist.push({ s, x, ph: draw() * 6 }) }
+  for (const Q of LAKES) { const s = new T.Sprite(mistMat); s.position.set(Q.x, Q.level + 1.15, Q.z); s.scale.set(Q.rx * 2.4, 2.4, 1); s.renderOrder = 6; group.add(s); mist.push({ s, x: Q.x, ph: 2 }) }
 
   // ---------- 孤鹜和雁阵 ----------
   const duck = oneBird('duck'); group.add(duck); duck.scale.setScalar(1.5)

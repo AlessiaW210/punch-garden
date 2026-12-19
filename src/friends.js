@@ -28,6 +28,7 @@ const REST = { day: 22, night: 30 }   // 到一块地方歇多久（秒）
 // 奥兰在 Punch 身边的位置（Punch 自己的坐标，面朝 +z）
 const ORAN = {
   hug: { pos: [0, 0.02, 0.2], turn: Math.PI, scale: 0.72 },       // 抱在怀里，脸贴着 Punch
+  carry: { pos: [0, 0.31, 0.2], turn: Math.PI, scale: 0.6 },       // 走着的时候抱在胸口，脚离地（第十轮）
   side: { pos: [0.4, 0, 0.04], turn: -0.5, scale: 0.85 },         // 坐在旁边，侧过身对着 Punch
   walk: { pos: [0.42, 0, 0.0], turn: 0, scale: 0.85 },            // 并排走
   drag: { pos: [0.3, 0, -0.52], turn: 0.15, scale: 0.8 },         // 白天被 Punch 拽着一只手拖在身后
@@ -127,17 +128,27 @@ export function makeFriends(scene, home) {
   let leaving = null, folding = 0
   S.landing = 'auto'                     // 'chute' 伞，'eagle' 老鹰，'auto' 随机
 
-  const bez = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d }
   const high = (x, z) => S.heightOf ? S.heightOf(x, z) : walkY(x, z)
   function startFlight(to, spot, dur) {
-    const from = S.rest || restSpot(S.where), end = spot || restSpot(to)
+    const from = S.rest || restSpot(S.where); let end = spot || restSpot(to)
+    // 第十轮：落点头顶有树、有屋檐就换到旁边空着的地方，落下来再自己走过去
+    if (S.sky) { const q = S.sky.landing(end.x, end.z); if (Math.hypot(q.x - end.x, q.z - end.z) > 0.5) end = { ...end, x: q.x, z: q.z, walk: { x: end.x, z: end.z } } }
     const y0 = high(from.x, from.z), y1 = high(end.x, end.z)
-    const top = Math.max(y0, y1) + CLOUD_UP
     const d = Math.hypot(end.x - from.x, end.z - from.z)
+    let top = Math.max(y0, y1) + CLOUD_UP
+    if (S.sky) for (let k = 0; k <= 60; k++) top = Math.max(top, S.sky.ground(from.x + (end.x - from.x) * k / 60, from.z + (end.z - from.z) * k / 60, 1e9) + 8)      // 一路上的山有多高，就飞得比山还高
+    const up = S.sky ? S.sky.landing(from.x, from.z) : from        // 头顶有树就先飘到旁边空的地方再升起来
     // 最后一段换成伞或者老鹰：云只飞到落点上空，剩下的高度慢慢下来
-    const way = S.landing !== 'auto' ? S.landing : Math.random() < 0.62 ? 'chute' : 'eagle', hang = way === 'chute' ? 7.5 : 9, a = Math.random() * Math.PI * 2, off = way === 'chute' ? 2.6 : 5
+    const way = S.landing !== 'auto' ? S.landing : Math.random() < 0.62 ? 'chute' : 'eagle', hang = way === 'chute' ? 7.5 : 9
+    let a = Math.random() * Math.PI * 2, off = way === 'chute' ? 2.6 : 5
+    if (S.sky) {
+      // 换几个方向试，挑一条一路上什么都碰不到的；都不行就把圈子收小，几乎直着下来
+      const path = (A, o) => { let n = 0; for (let t = 0; t <= 1; t += 0.06) { const q = way === 'chute' ? Math.min(1, t * (1.25 - 0.25 * t * t)) : t * t * (3 - 2 * t), b = way === 'chute' ? A + t * 0.9 * (1 - t) * 2 : A + q * 4.4, r = o * (1 - q), y = y1 + 0.2 + hang * (1 - q); if (y > y1 + 0.9 && S.sky.full(end.x + Math.sin(b) * r, y, end.z + Math.cos(b) * r, way === 'chute' ? 0.75 : 1)) n++; if (way === 'chute' && S.sky.full(end.x + Math.sin(b) * r, y + 1.6, end.z + Math.cos(b) * r, 1.1)) n++ } return n }
+      let best = 1e9; for (const k of [1, 0.6, 0.3, 0.08]) { for (let i = 0; i < 12 && best; i++) { const A = a + i * 0.5236, n = path(A, off * k); if (n < best) { best = n; S.gate = [A, off * k] } } if (!best) break }
+      [a, off] = S.gate
+    }
     const gate = { x: end.x + Math.sin(a) * off, z: end.z + Math.cos(a) * off, y: y1 + hang }
-    S.fly = { from, end: gate, home: end, y0, y1: gate.y, ground: y1, top: Math.max(top, gate.y + 3), t: 0, dur: dur || 6 + d / 7, to, way, a, off, hang, down: -1 }
+    S.fly = { up, from, end: gate, home: end, y0, y1: gate.y, ground: y1, top: Math.max(top, gate.y + 3), t: 0, dur: Math.max(8, dur || 6 + d / 7), to, way, a, off, hang, down: -1 }
     leaving = null; eagle.visible = false; chute.visible = false
     S.where = 'flying'
     cloud.visible = true
@@ -219,7 +230,7 @@ export function makeFriends(scene, home) {
       pair.position.set(F.home.x + Math.sin(a) * r + Math.cos(F.turn) * sway * 0.6, y, F.home.z + Math.cos(a) * r - Math.sin(F.turn) * sway * 0.6)
       turnTo(F.home.turn ?? F.turn, dt, 1.2); pair.rotation.z = sway * 0.55 
       chute.visible = true; chute.position.copy(pair.position); chute.rotation.set(0.05 * Math.sin(F.down * 1.3), pair.rotation.y, -sway * 0.5, 'YXZ'); chute.scale.set(pop, 0.35 + 0.65 * pop, pop)
-      P.play(t < 0.9 ? 'cheer' : 'stand_hug', 0.3, 0.45)
+      P.play(t < 0.12 ? 'cheer' : 'stand_hug', 0.3, 0.45)
       if (!F.said && F.down > 0.5) { F.said = true; say(['哇——彩虹伞！', '奥兰你看，我们在飘！', '慢慢落，像一片叶子。'][Math.floor(Math.random() * 3)]) }
     } else {
       // 盘旋一圈半，越转越低；快着地时抬头张开翅膀缓一缓
@@ -235,7 +246,7 @@ export function makeFriends(scene, home) {
       P.play('sit', 0.35)
       if (!F.said && F.down > 0.4) { F.said = true; say(['谢谢你来接我！', '抓稳啦，奥兰！', '老鹰，飞慢一点点。'][Math.floor(Math.random() * 3)]) }
     }
-    O.play('limp')
+    O.play(chuteWay ? 'hug' : 'limp')
     if (t >= 1) {
       S.where = F.to; S.rest = F.home; S.wait = F.to === 'huaguo' ? REST.day * 1.3 : REST.day
       pair.rotation.x = pair.rotation.z = 0; cloud.visible = false
@@ -267,14 +278,16 @@ export function makeFriends(scene, home) {
 
     S.dark = dark
     if (steered) oranGoal = S.control(dt, night) || ORAN.hug      // 玩家带着他走（player.js）
-    else if (S.where === 'flying' && S.fly.down >= 0) descend(dt, P, O)
+    else if (S.where === 'flying' && S.fly.down >= 0) { descend(dt, P, O); if (S.fly.way === 'chute') oranGoal = ORAN.carry }
     else if (S.where === 'flying') {
       // 先在原地升起一点，再沿一条弯弯的弧线飞过去，最后慢慢落下
       const F = S.fly
       F.t += dt / F.dur
-      const t = Math.min(1, F.t), e = t * t * (3 - 2 * t)
-      const x = F.from.x + (F.end.x - F.from.x) * e, z = F.from.z + (F.end.z - F.from.z) * e
-      const y = bez(F.y0, F.top, F.top, F.y1, t) + 0.35 * Math.sin(t * Math.PI)
+      // 先离地一点点，挪到头顶空着的地方，直着升上去，到了高处才往前飞；到了落点上空再降到开伞的高度（第十轮）
+      const t = Math.min(1, F.t), S1 = (a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
+      const side = S1(0.01, 0.09), e = S1(0.2, 0.86), ux = F.from.x + (F.up.x - F.from.x) * side, uz = F.from.z + (F.up.z - F.from.z) * side
+      const x = ux + (F.end.x - ux) * e, z = uz + (F.end.z - uz) * e
+      const y = F.y0 + 0.3 * S1(0, 0.04) + (F.top - F.y0 - 0.3) * S1(0.07, 0.3) + (F.y1 - F.top) * S1(0.78, 1)
       pair.position.set(x, y + 0.18, z)
       turnTo(Math.atan2(F.end.x - F.from.x, F.end.z - F.from.z), dt, 2)
       P.play('hug'); O.play('limp'); oranGoal = ORAN.hug
@@ -304,7 +317,7 @@ export function makeFriends(scene, home) {
       if (Math.hypot(at.dx, at.dz) > 1e-4) turnTo(Math.atan2(at.dx, at.dz), dt)
       if (dark) { P.play('walk', 0.4, STRIDE); O.play('walk', 0.4, STRIDE); oranGoal = ORAN.walk }
       else if (S.drag) { P.play('drag', 0.4, STRIDE); O.play('dragged', 0.4, STRIDE); oranGoal = ORAN.drag }
-      else { P.play('carry', 0.4, STRIDE); O.play('limp', 0.4); oranGoal = ORAN.hug }
+      else { P.play('carry', 0.4, STRIDE); O.play('hug', 0.4); oranGoal = ORAN.carry }
       if (at.done) {
         if (S.goal === 'tree') {
           // 走到门口：走进树里，回到摇篮叶

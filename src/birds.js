@@ -31,6 +31,7 @@ const KINDS = {
   eagle: { len: 0.62, fat: 0.95, span: 0.98, chord: 0.32, tail: [0.26, 0.14, 0], fingers: 6, beak: 0xf4b428, hook: 1, feet: 0xf0b030, body: (t, up) => t > 0.76 ? C(0xfffaf0) : mix(0x8a5c34, 0x6a4426, up * 0.5 + 0.5), wing: (s, c) => c < 0.35 ? mix(0x9a6c40, 0x7a5230, s) : mix(0xa87c4e, 0x5a3c24, c * 0.6 + s * 0.4), end: 0xfff6e8 },
   gull: { len: 0.34, fat: 0.9, span: 0.5, chord: 0.13, tail: [0.11, 0.06, 0], sweep: 0.35, beak: 0xf8b830, hook: 0.5, feet: 0xf0a040, body: () => C(0xffffff), wing: (s, c) => s > 0.88 ? C(0x4a4e58) : mix(0xc4d2e0, 0xf4f8fc, c) },
   egret: { len: 0.42, fat: 0.62, span: 0.48, chord: 0.2, tail: [0.1, 0.05, 0], neck: 0.3, legs: 0.3, beak: 0xf2b840, long: 2.4, hook: 0, feet: 0x3a3836, body: () => C(0xffffff), wing: (s, c) => mix(0xffffff, 0xeaf0f8, c) },
+  crane: { len: 0.5, fat: 0.66, span: 0.66, chord: 0.24, tail: [0.12, 0.07, 0], neck: 0.36, legs: 0.42, beak: 0x8a8468, long: 2, hook: 0, feet: 0x2e2c2a, body: (t, up) => t > 0.92 && up > 0.45 ? C(0xe02a22) : t > 0.89 ? C(0xfafafa) : t > 0.79 ? C(0x26262c) : C(0xffffff), wing: (s, c) => (s < 0.55 && c > 0.6) || s > 0.92 ? C(0x2a2a30) : C(0xfdfdfd), end: 0x2a2a30 },
   goose: { len: 0.5, fat: 0.9, span: 0.6, chord: 0.2, tail: [0.12, 0.08, 0], neck: 0.22, beak: 0xf0a040, long: 1.2, hook: 0, feet: 0xf0a040, body: (t, up) => t > 0.8 ? C(0xb89a78) : up < -0.2 ? C(0xf2ead8) : C(0xa88a68), wing: (s, c) => mix(0xb09270, 0x6a543e, c * 0.5 + s * 0.4) },
   duck: { len: 0.38, fat: 1.05, span: 0.36, chord: 0.14, tail: [0.09, 0.05, 0], beak: 0xf2c040, long: 1.2, hook: 0, feet: 0xf0a040, body: (t, up) => t > 0.78 ? C(0x2a9a6a) : t > 0.73 ? C(0xffffff) : t > 0.55 ? C(0x9a5c38) : mix(0xe8e0d0, 0xa89880, up * 0.5 + 0.5), wing: (s, c) => s < 0.5 && c > 0.5 ? C(0x3a7ad8) : mix(0xc0b09a, 0x7a6a58, c) },
 }
@@ -56,16 +57,16 @@ function birdGeometry(kind, perched) {
   const K = KINDS[kind], M = new Mesh3(), L = K.len, R = L * 0.19 * K.fat, neck = (K.neck || 0) * (perched ? 1 : 0.8)
   // ---- 身子：从尾根到胸，再到脖子和头。先按平飞摆（头朝 +z），停着时整个身子抬起来，头再放平
   const prof = [[0, 0.16], [0.1, 0.42], [0.24, 0.76], [0.4, 0.98], [0.54, 1], [0.66, 0.86], [0.74, 0.64]]
-  const tilt = perched ? (kind === 'dove' || kind === 'gull' || kind === 'duck' || kind === 'goose' ? 0.32 : kind === 'egret' ? 0.5 : 0.95) : 0, ct = Math.cos(tilt), st = Math.sin(tilt)
+  const tilt = perched ? (kind === 'dove' || kind === 'gull' || kind === 'duck' || kind === 'goose' ? 0.32 : kind === 'egret' || kind === 'crane' ? 0.5 : 0.95) : 0, ct = Math.cos(tilt), st = Math.sin(tilt)
   const place = (y, z) => [y * ct + z * st, z * ct - y * st]           // 绕肚子中间抬头
   const b0 = M.P.length
   const rings = prof.map(([t, r]) => [0, 0, (t - 0.46) * L, R * r, R * r * 0.95, up => K.body(t, up)])
   loft(M, rings)
   for (let i = b0; i < M.P.length; i += 3) { const [y, z] = place(M.P[i + 1], M.P[i + 2]); M.P[i + 1] = y; M.P[i + 2] = z }
   // ---- 脖子和头：一路连到喙
-  const [sy, sz] = place(0, 0.28 * L), hr = R * (kind === 'egret' || kind === 'goose' ? 0.5 : kind === 'eagle' ? 0.6 : 0.68)
+  const [sy, sz] = place(0, 0.28 * L), hr = R * (kind === 'egret' || kind === 'crane' || kind === 'goose' ? 0.5 : kind === 'eagle' ? 0.6 : 0.68)
   const head = perched ? [0, sy + neck * 0.95 + hr * (tilt > 0.6 ? 0.75 : 0.9), sz + neck * 0.25 + hr * 0.55] : [0, sy + hr * 0.25, sz + neck + hr * 0.75]
-  if (neck) { const n = 7, rows = []; for (let i = 0; i <= n; i++) { const t = i / n, bend = perched && kind === 'egret' ? Math.sin(t * TAU) * 0.05 : 0; rows.push([0, sy + (head[1] - sy) * t, sz + (head[2] - sz) * t + bend, hr * (1.15 - 0.35 * t), hr * (1.15 - 0.35 * t), () => K.body(0.8 + 0.1 * t, 0)]) } loft(M, rows, 8) }
+  if (neck) { const n = 7, rows = []; for (let i = 0; i <= n; i++) { const t = i / n, bend = perched && (kind === 'egret' || kind === 'crane') ? Math.sin(t * TAU) * 0.05 : 0; rows.push([0, sy + (head[1] - sy) * t, sz + (head[2] - sz) * t + bend, hr * (1.15 - 0.35 * t), hr * (1.15 - 0.35 * t), () => K.body(0.8 + 0.1 * t, 0)]) } loft(M, rows, 8) }
   else loft(M, [0, 0.35, 0.7, 1].map(t => [0, sy + (head[1] - sy) * t, sz + (head[2] - sz) * t, R * 0.66 * (1 - t) + hr * 0.98 * t, (R * 0.62) * (1 - t) + hr * 0.98 * t, up => K.body(0.74 + 0.1 * t, up)]), 12)
   const hs = []; for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + i / 8 * Math.PI, rr = Math.cos(a) * hr; hs.push([0, head[1], head[2] + Math.sin(a) * hr * 1.06, rr, rr, up => K.body(0.86 + 0.14 * (i / 8), up)]) } loft(M, hs, 12)
   // 眼睛：一圈浅色，中间黑亮
@@ -128,9 +129,13 @@ export function oneBird(kind) {
   return m
 }
 
+/** 一只站着的鸟（湿地里的鹤、鹭、雁、鸭），脚在原点。 */
+export const standBird = kind => { const m = new T.Mesh(geoOf(kind, true), sitLook()); m.castShadow = true; return m }
+const sitLook = () => sitMat ||= new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.05 })
+
 export function makeBirds({ scene, world, treeSpots, bubbles, centre, lake }) {
   const draw = rng('birds-9'), group = new T.Group(); scene.add(group)
-  sitMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.05 })
+  sitLook()
   const all = []          // 每只鸟一张卡：kind、在哪、正在停着还是飞
   const bird = (kind, o) => { const b = Object.assign({ kind, x: 0, y: 0, z: 0, a: draw() * TAU, pitch: 0, roll: 0, beat: 0, fly: false, ph: draw() * 6, s: 0.95 + 0.15 * draw(), on: true, t: draw() * 20 }, o); all.push(b); return b }
 

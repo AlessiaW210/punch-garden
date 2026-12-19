@@ -7,6 +7,7 @@ import * as T from 'three'
 import { rng } from './kit/tools.js'
 import { Kit, G, shade } from './houses.js'
 import { COLOR, TREE } from './palette.js'
+import { swayMaterial } from './weave.js'
 import { sprayGeometry, sprayMaterial } from './sprays.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -52,15 +53,7 @@ const BUILD = {
   palm(W, C, draw) {
     const top = trunk(W, TREE.palmTrunk, 0, 0, 3.6, 0.16, 0.5, draw, 6)
     for (let i = 0; i < 6; i++) W.put(G.cyl8, shade(TREE.palmTrunk, 0.8), top[0] * i / 6, 3.6 * i / 6 + 0.3, top[2] * i / 6, 0.15, 0.06, 0.15)
-    // 一圈长长的羽状叶，往外拱起再垂下
-    for (let i = 0; i < 13; i++) {
-      const a = i / 13 * Math.PI * 2 + draw() * 0.3, droop = 0.2 + draw() * 0.5
-      for (let k = 0; k < 7; k++) {
-        const t = (k + 0.5) / 7, rr = 0.3 + t * 1.7
-        const y = top[1] + 0.25 + Math.sin(t * Math.PI * 0.8) * 0.45 - t * t * droop * 1.6
-        C.put(G.ball, 0.92 + 0.1 * draw(), top[0] + Math.cos(a) * rr, y, top[2] + Math.sin(a) * rr, 0.06 + 0.22 * Math.sin(t * Math.PI), 0.025, 0.16, -a + Math.PI / 2)
-      }
-    }
+    W.top = top      // 羽状叶在 HANG 里
     // 一串串金黄的椰枣
     for (let i = 0; i < 4; i++) { const a = i * 1.6; W.put(G.ball, TREE.dates, top[0] + Math.cos(a) * 0.25, top[1] - 0.15, top[2] + Math.sin(a) * 0.25, 0.13, 0.2, 0.13) }
   },
@@ -110,12 +103,14 @@ const BUILD = {
     }
   },
   willow(W, C, draw) {
-    const top = trunk(W, TREE.bark, 0, 0, 2.0, 0.17, 0.3, draw)
-    C.put(G.ball, 0.9, top[0], top[1] + 0.3, top[2], 1.0, 0.5, 1.0)
-    // 一条条垂下来的柳枝
-    for (let i = 0; i < 26; i++) {
-      const a = i / 26 * 6.28 + draw() * 0.2, d = 0.7 + draw() * 0.4, L = 1.2 + draw() * 0.8
-      C.put(G.box, 0.8 + 0.2 * draw(), top[0] + Math.cos(a) * d, top[1] + 0.2 - L / 2, top[2] + Math.sin(a) * d, 0.09, L, 0.05, -a)
+    // 第十轮重做：粗短的老干，几根往上再往外弯的大枝；柳条在 HANG 里
+    const top = trunk(W, TREE.bark, 0, 0, 1.75, 0.24, 0.35, draw, 5); W.put(G.ball, TREE.bark, 0, 0.05, 0, 0.32, 0.16, 0.32)
+    W.boughs = []
+    for (let b = 0; b < 8; b++) {
+      const a = b / 8 * 6.28 + draw() * 0.4, R = 0.75 + draw() * 0.55, H = 1.2 + draw() * 0.75, pts = []
+      for (let k = 0; k <= 5; k++) { const t = k / 5; pts.push([top[0] + Math.cos(a) * R * t ** 1.3, top[1] - 0.15 + H * Math.sin(t * 1.9) / Math.sin(1.57), top[2] + Math.sin(a) * R * t ** 1.3]) }
+      for (let k = 0; k < 5; k++) W.beam(shade(TREE.bark, 0.95 + 0.04 * k), pts[k], pts[k + 1], 0.062 * (1 - k * 0.17))
+      W.boughs.push(pts)
     }
   },
   pine(W, C, draw) {
@@ -282,6 +277,51 @@ const BUILD = {
   },
 }
 
+// 会随风摆的长枝条（第十轮）：柳条一根根垂到快挨着地，上面一对对细叶；椰子树的羽状叶，中间一根梗，两边排着长小叶。
+// sway 是 [摆多大, 从什么时候摆起]，越往梢上摆得越大。
+const HANG = {
+  willow(W, draw) {
+    const B = ribbons()
+    for (let i = 0; i < 168; i++) {
+      // 外面的柳条垂得长；靠里的一层短短地盖在大枝上，从上面看也是一团绿
+      const cap = i >= 112, pts = W.boughs[i % W.boughs.length], f = cap ? 0.7 + draw() * 3.6 : 1.6 + draw() * 3.39, k = Math.floor(f), u = f - k, p = [0, 1, 2].map(j => pts[k][j] + (pts[k + 1][j] - pts[k][j]) * u), a = draw() * 6.28, out = 0.12 + 0.42 * draw(), ph = draw() * 6.28
+      const low = 0.28 + 0.75 * draw() ** 1.5, L = cap ? 0.5 + 0.5 * draw() : Math.max(0.6, p[1] - low), n = Math.max(6, Math.round(L / 0.12)), tone = 0.8 + 0.32 * draw()
+      let q = p
+      for (let j = 1; j <= n; j++) {
+        const t = j / n, e = 1 - (1 - Math.min(1, t * 2.4)) ** 2, c = [p[0] + Math.cos(a) * out * e, p[1] + (cap ? 0.24 : 0.1) * Math.sin(Math.min(1, t * (cap ? 1.6 : 3)) * 3.14) - L * t, p[2] + Math.sin(a) * out * e], w = 4.2 * t * t
+        B.strip(q, c, 0.006, 0.62 * tone, w, ph + t * 0.9)
+        // 一左一右两片细长的叶子，尖朝下
+        for (const s of [-1, 1]) { const b = a + j * 2.4 + (s > 0 ? 0 : 3.14), l = (0.15 + 0.05 * draw()) * (1 - 0.35 * t); B.leaf(c, [Math.cos(b) * 0.5, -1, Math.sin(b) * 0.5], l, 0.021, tone * (0.88 + 0.2 * draw()), w, ph + t * 0.9) }
+        q = c
+      }
+    }
+    // 大枝上面盖一层新叶：从枝上冒出来，拱一下再垂下去
+    for (let i = 0; i < 520; i++) {
+      const pts = W.boughs[i % W.boughs.length], f = 0.9 + draw() * 4.09, k = Math.floor(f), u = f - k, a = draw() * 6.28, ph = draw() * 6.28, o = 0.1 + 0.16 * draw(), p = [0, 1, 2].map(j => pts[k][j] + (pts[k + 1][j] - pts[k][j]) * u), c = [p[0] + Math.cos(a) * o * 0.6, p[1] + 0.06 + 0.14 * draw(), p[2] + Math.sin(a) * o * 0.6], tone = 0.86 + 0.34 * draw()
+      B.strip(p, c, 0.006, 0.6 * tone, 0.4, ph); for (const b of [a, a + 1.3, a - 1.3]) B.leaf(c, [Math.cos(b), -0.55, Math.sin(b)], 0.17 + 0.07 * draw(), 0.028, tone, 0.7, ph)
+    }
+    return B.geo()
+  },
+  palm(W, draw) {
+    const B = ribbons(), T0 = W.top
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.39996, rise = i < 5 ? 0.95 : 0.45 - 0.05 * (i - 5), len = 1.75 + draw() * 0.35, ph = draw() * 6.28, dir = [Math.cos(a), Math.sin(a)], side = [-Math.sin(a), Math.cos(a)], at = t => [T0[0] + dir[0] * len * (t - 0.12 * t * t), T0[1] + 0.12 + rise * Math.sin(t * 2.2) - 1.15 * t * t, T0[2] + dir[1] * len * (t - 0.12 * t * t)]
+      let q = at(0); const n = 22, tone = 0.82 + 0.25 * draw()
+      for (let j = 1; j <= n; j++) { const t = j / n, c = at(t), w = 1.3 * t * t; B.strip(q, c, 0.028 * (1 - 0.8 * t), 0.95, w, ph); if (j > 2) for (const s of [-1, 1]) { const l = 0.62 * Math.sin(Math.min(1, t * 1.02 + 0.08) * 3.0) ** 0.7 + 0.05; B.leaf(c, [side[0] * s + dir[0] * 0.55, -0.42 - 0.35 * t, side[1] * s + dir[1] * 0.55], l, 0.034, tone * (0.86 + 0.22 * draw()), w + 0.5, ph + t) } q = c }
+    }
+    return B.geo()
+  },
+}
+function ribbons() {
+  const P = [], N = [], K = [], S = [], I = [], d = new T.Vector3(), e = new T.Vector3(), n = new T.Vector3(), UP = new T.Vector3(0, 1, 0)
+  const v = (x, y, z, k, w, p) => { P.push(x, y, z); n.set(x, 0.9, z).normalize(); N.push(n.x, n.y, n.z); K.push(k, k, k); S.push(w, p); return P.length / 3 - 1 }
+  return {
+    strip(a, b, r, k, w, p) { d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); e.crossVectors(d, Math.abs(d.y) > 0.9 * d.length() ? new T.Vector3(1, 0, 0.3) : UP).normalize().multiplyScalar(r); const i = v(a[0] - e.x, a[1] - e.y, a[2] - e.z, k, w, p); v(a[0] + e.x, a[1] + e.y, a[2] + e.z, k, w, p); v(b[0] - e.x, b[1] - e.y, b[2] - e.z, k, w, p); v(b[0] + e.x, b[1] + e.y, b[2] + e.z, k, w, p); I.push(i, i + 1, i + 2, i + 1, i + 3, i + 2) },
+    leaf(c, dir, l, wd, k, w, p) { d.set(...dir).normalize(); e.crossVectors(d, UP); if (e.lengthSq() < 0.01) e.set(1, 0, 0); e.normalize().multiplyScalar(wd); const m = [c[0] + d.x * l * 0.4, c[1] + d.y * l * 0.4 + 0.01, c[2] + d.z * l * 0.4], i = v(...c, k * 0.86, w, p); v(m[0] - e.x, m[1] - e.y, m[2] - e.z, k, w, p); v(m[0] + e.x, m[1] + e.y, m[2] + e.z, k, w, p); v(c[0] + d.x * l, c[1] + d.y * l, c[2] + d.z * l, k * 1.1, w, p); I.push(i, i + 1, i + 2, i + 1, i + 3, i + 2) },
+    geo() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(K, 3)); g.setAttribute('sway', new T.Float32BufferAttribute(S, 2)); g.setIndex(I); return g },
+  }
+}
+
 const cache = {}
 function model(kind) {
   if (cache[kind]) return cache[kind]
@@ -289,7 +329,8 @@ function model(kind) {
   BUILD[kind](W, C, draw)
   const cards = LEAFY[kind] ? leafy(W, C, kind, rng('leafy-' + kind)) : null
   const wood = W.mesh(null).geometry, crown = C.parts.length ? C.mesh(null).geometry : null
-  return (cache[kind] = { wood, crown, cards })
+  const hang = HANG[kind] ? HANG[kind](W, rng('hang-' + kind)) : null
+  return (cache[kind] = { wood, crown, cards, hang })
 }
 
 /**
@@ -299,7 +340,7 @@ export function makeTrees(grain, spots) {
   const group = new T.Group()
   const woodMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true }), 'bark')
   const crownMat = grain.apply(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 'leaf')
-  const sprayMat = sprayMaterial(grain)
+  const sprayMat = sprayMaterial(grain), hangMat = swayMaterial(grain, 'leaf')
   const byKind = {}
   // 按 40 见方的区块拆开（第八轮）：镜头和影子看不到的区块整块不画，省一大半
   const count = {}
@@ -308,9 +349,9 @@ export function makeTrees(grain, spots) {
   const m = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), at = new T.Vector3()
   for (const [key, list] of Object.entries(byKind)) {
     const kind = key.split('|')[0]
-    const { wood, crown, cards } = model(kind)
+    const { wood, crown, cards, hang } = model(kind)
     const W = new T.InstancedMesh(wood, woodMat, list.length)
-    const tops = [[crown, crownMat], [cards, sprayMat]].filter(x => x[0]).map(([g, mat]) => new T.InstancedMesh(g, mat, list.length))
+    const tops = [[crown, crownMat], [cards, sprayMat], [hang, hangMat]].filter(x => x[0]).map(([g, mat]) => new T.InstancedMesh(g, mat, list.length))
     list.forEach((s, i) => {
       m.compose(at.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.turn ?? 0), sc.setScalar(s.s ?? 1))
       W.setMatrixAt(i, m)
@@ -363,9 +404,17 @@ export function makeTrees(grain, spots) {
 /** 鸟能停的地方：这种树树冠上面几个点（树自己的坐标）。 */
 const perches = {}
 export function perchAt(spot, n) {
-  const list = perches[spot.kind] ||= (() => { const M = model(spot.kind), P = (M.cards || M.crown).attributes.position, best = Array(8).fill(null); for (let i = 0; i < P.count; i += 3) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.floor((Math.atan2(x, z) / 6.2832 + 1) * 8) % 8; if (!best[k] || y > best[k][1]) best[k] = [x, y, z] } return best.filter(Boolean) })()
+  const list = perches[spot.kind] ||= (() => { const M = model(spot.kind), P = (M.cards || M.crown || M.hang).attributes.position, best = Array(8).fill(null); for (let i = 0; i < P.count; i += 3) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.floor((Math.atan2(x, z) / 6.2832 + 1) * 8) % 8; if (!best[k] || y > best[k][1]) best[k] = [x, y, z] } return best.filter(Boolean) })()
   const p = list[n % list.length], s = spot.s ?? 1, c = Math.cos(spot.turn ?? 0), q = Math.sin(spot.turn ?? 0)
   return { x: spot.x + (p[0] * c + p[2] * q) * s, y: spot.y + p[1] * s - 0.02, z: spot.z + (p[2] * c - p[0] * q) * s }
 }
 
+/** 这种树的树冠有多大：r 是能遮雨的半径，low 是叶子最低多高（树自己的坐标）。 */
+const spread = {}
+export function crownOf(kind) {
+  return spread[kind] ||= (() => { const M = model(kind), P = (M.cards || M.crown || M.hang).attributes.position, R = []; let top = 0; for (let i = 0; i < P.count; i += 5) { R.push(Math.hypot(P.getX(i), P.getZ(i))); top = Math.max(top, P.getY(i)) } R.sort((a, b) => a - b); return { r: R[Math.floor(R.length * 0.78)] || 0.5, top } })()
+}
+
+/** 这种树的树干网格（知了趴在上面）。 */
+export const woodOf = kind => model(kind).wood
 export const TREE_KINDS = Object.keys(BUILD)

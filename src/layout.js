@@ -90,6 +90,13 @@ LAKES.push({ x: HUAGUO.cliff.x + HUAGUO.dir.x * 3.6, z: HUAGUO.cliff.z + HUAGUO.
 // 码头：南河入海的地方
 export const DOCK = { ...at(-0.22, 71), turn: SEA_TURN - 0.22 }
 
+// 第十轮：沙滩乐园（河口和大风车中间的沙地）和候鸟湿地（海湾另一头空着的一大片岸）。别的花草石头会让开它们
+export const BEACH = { id: 'beach', name: '沙滩乐园', ...at(0.13, 72), turn: SEA_TURN + 0.13, size: 9.5 }
+export const WETLAND = { id: 'wetland', name: '候鸟湿地', ...at(-1.0, 84), turn: SEA_TURN - 1.0, size: 16 }
+const SITES = [...PLACES, BEACH, WETLAND]
+/** 在湿地里有多深：外面是 0，里面是 1。 */
+export const wetlandK = (x, z) => smooth(WETLAND.size, WETLAND.size - 4.5, Math.hypot(x - WETLAND.x, z - WETLAND.z) + 1.4 * Math.sin(Math.atan2(x - WETLAND.x, z - WETLAND.z) * 3 + 1))
+
 /** 海岸线离中心多远（只在海湾那一边，别处返回大于岛的数）。 */
 export function coastR(x, z) {
   let da = Math.atan2(x, z) - SEA_TURN
@@ -221,9 +228,12 @@ export function pathDist(x, z) {
 }
 
 /** 离最近的一块地方的边有多远（在场地里是负数），和是哪一块。 */
-export function placeDist(x, z) {
+export function placeDist(x, z) { return spotDist(x, z, SITES) }
+/** 只算八块铺了地面的地方。 */
+export const pavedDist = (x, z) => spotDist(x, z, PLACES)
+function spotDist(x, z, list) {
   let best = 99, which = null
-  for (const p of PLACES) {
+  for (const p of list) {
     const d = Math.hypot(x - p.x, z - p.z) - p.size
     if (d < best) { best = d; which = p }
   }

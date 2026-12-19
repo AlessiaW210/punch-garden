@@ -115,7 +115,9 @@ export function makeSeasonPlay({ me, ui, bits, world, clock, autumn, lotus, snac
   const inLotus = () => Math.hypot(B.x - lotus.bay.x, B.z - lotus.bay.z) < lotus.bay.r
   function* sail() {
     yield* me.walkTo(dockSide.x, dockSide.z, { sec: 4 })
-    B.man.say('坐稳咯，开船！'); me.say('我坐船头！'); me.play('cheer'); yield* wait(1)
+    B.man.say('坐稳咯，开船！'); me.say('我坐船头！'); me.play('cheer'); yield* wait(0.6)
+    // 从码头边跳上船头，落在坐垫上，不从船帮里穿过去
+    yield* me.hop(B.x + Math.sin(B.turn) * 0.72, B.z + Math.cos(B.turn) * 0.72, B.floor() + 0.04, 0.5)
     me.ride = true; me.lock = true; me.helm = true; B.sailing = true; me.speed = 0
     herd.stay = { x: dockSide.x - Math.sin(B.board.turn) * 0, z: dockSide.z, turn: B.board.turn, speed: 0 }
     herd.pals[0].say('我们在码头等你！')
@@ -147,8 +149,10 @@ export function makeSeasonPlay({ me, ui, bits, world, clock, autumn, lotus, snac
     } finally {
       me.ride = false; me.lock = false; me.helm = false; B.sailing = false; B.speed = 0; herd.stay = null; me.give(null)
       Object.assign(B, { x: B.home.x, z: B.home.z, turn: B.home.turn })
-      me.x = dockSide.x; me.z = dockSide.z; me.y = world.ground(me.x, me.z); me.turn = B.board.turn + Math.PI; me.shot = null
+      me.shot = null; me.x = B.x + Math.sin(B.turn) * 0.72; me.z = B.z + Math.cos(B.turn) * 0.72; me.y = B.floor() + 0.04
+      if (!off) { me.x = dockSide.x; me.z = dockSide.z; me.y = world.ground(me.x, me.z) }
     }
+    yield* me.hop(dockSide.x, dockSide.z, world.ground(dockSide.x, dockSide.z), 0.5); me.turn = B.board.turn + Math.PI
     me.play('wave'); me.say('谢谢船公，下次还来！'); yield* wait(1.4)
   }
 

@@ -10,6 +10,7 @@ import { ROAD_LINES, LAYOUT, FIELDS, pathDist, placeDist, riverDist, lakeDist, c
 import { mountainH } from './island.js'
 import { SPECIES, monkeyGeo, walkGeo, gaitMaterial } from './monkeys.js'
 import { fruit } from './troop.js'
+import { Kit } from './houses.js'
 
 const TAU = Math.PI * 2, pick = a => a[Math.floor(Math.random() * a.length)]
 
@@ -20,26 +21,37 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
   pals[1].give(fruit(0xf2c84a, 0.05))
   const group = new T.Group(); scene.add(group)
   const out = { pals, with: true, group }
-  const stand = A => { const wet = world.water(A.x, A.z), g = world.ground(A.x, A.z, A.y + 0.4); A.wet = wet !== null && g < wet - 0.2; A.y = A.wet ? wet - 0.22 : g }
+  // 第十轮：小伙伴下水也套上游泳圈，浮得高高的，不再只露半截身子
+  const floats = new Map()
+  const floatOf = A => { if (!floats.has(A) && A.ready) { const K = new Kit(), c = [[0xff7a8a, 0xffffff], [0x5ac0f0, 0xfff6d8], [0x8ad86a, 0xffffff]][floats.size % 3]; for (let i = 0; i < 12; i++) K.put(new T.TorusGeometry(0.25, 0.085, 10, 4, TAU / 12), c[i % 2], 0, 0.34, 0, 1, 1, 1, i / 12 * TAU, Math.PI / 2); const m = K.mesh(new T.MeshLambertMaterial({ vertexColors: true })); A.root.add(m); floats.set(A, m) } return floats.get(A) }
+  const stand = A => { const wet = world.water(A.x, A.z), g = world.ground(A.x, A.z, A.y + 0.4); A.wet = wet !== null && g < wet - 0.2; A.y = A.wet ? wet - 0.15 + 0.015 * Math.sin(t * 2 + A.x) : g; A.deep = A.wet; A.pitch = A.wet ? -0.12 : 0; const r = floatOf(A); if (r) r.visible = A.wet }
+  const dry = (x, z) => { const w = world.water(x, z); return (w === null || world.ground(x, z, 1e9) > w - 0.1) && !world.blocked(x, z) }
+  /** 跟着走的位置：Punch 在岸上，它们就不下水；那边没地方站，就换到他身后能站的地方。 */
+  const beside = (lead, off) => { const s = Math.sin(lead.turn), c = Math.cos(lead.turn), p = (a, b) => [lead.x + c * a + s * b, lead.z - s * a + c * b]; if (lead.swim) return p(...off); for (const [a, b] of [off, [off[0] * 0.5, off[1] - 0.6], [-off[0], off[1]], [off[0] * 0.35, -1.1 - Math.abs(off[0]) * 0.5], [off[0] * 0.3, 1 + Math.abs(off[0]) * 0.5]]) { const q = p(a, b); if (dry(...q)) return q } return null }
   function palStep(dt, lead, night, quiet) {
     for (const [i, A] of pals.entries()) {
       A.shown = out.with && night < 0.85
       if (!A.shown || A.busy) continue
       const d = Math.hypot(A.x - lead.x, A.z - lead.z)
-      if (d > 16) { const a = lead.turn + Math.PI + (i - 1) * 0.7; A.x = lead.x + Math.sin(a) * 2.4; A.z = lead.z + Math.cos(a) * 2.4; if (world.blocked(A.x, A.z)) { A.x = lead.x - 0.5 * i; A.z = lead.z } A.y = 1e3; stand(A); bits.burst(A.x, A.y + 0.2, A.z, { kind: 'dust', n: 6, color: 0xffffff, speed: 0.8, up: 0.8 }); A.play('cheer'); if (i === 0) A.say('等等我们！'); continue }
-      const s = Math.sin(lead.turn), c = Math.cos(lead.turn), hx = lead.x + c * A.off[0] - s * A.off[1], hz = lead.z - s * A.off[0] - c * A.off[1]
+      if (d > 16) {
+        // 落下太远：从你看不见的那一边赶上来，不在眼前凭空冒出来
+        for (let k = 0; k < 14; k++) { const a = Math.random() * TAU, r = 3 + Math.random() * 4, x = lead.x + Math.sin(a) * r, z = lead.z + Math.cos(a) * r; if (!lead.swim && !dry(x, z)) continue; const was = [A.x, A.y, A.z]; A.x = x; A.z = z; A.y = world.ground(x, z, lead.y === undefined ? 1e9 : lead.y + 0.6); if (cast.env.seen(A) && d < 60) { [A.x, A.y, A.z] = was; continue } stand(A); if (i === 0) A.say('等等我们！'); break }
+        continue
+      }
+      const spot = beside(lead, [A.off[0], -A.off[1]]); if (!spot) { A.play('sit'); stand(A); continue }
+      const [hx, hz] = spot
       let gx = hx, gz = hz, sp = 0
       if (quiet && d < 4) { A.face(lead.x, lead.z, dt, 3); if (d < 1.1) { gx = A.x + (A.x - lead.x) / (d || 1); gz = A.z + (A.z - lead.z) / (d || 1); sp = 0.9 } else { if (A.clip === 'run' || A.clip === 'walk') A.play(pick(['sit', 'look_up', 'groom'])); stand(A); continue } }
       else if (d > 1.9 || lead.speed > 0.4) sp = Math.hypot(hx - A.x, hz - A.z) > 0.35 ? Math.min(4.2, Math.max(lead.speed || 0, 0.9) + Math.max(0, d - 1.6) * 1.1) : 0
       else {
         // 停下来了：各玩各的，追两圈、坐一会儿、蹦一蹦
         A.left -= dt
-        if (A.left <= 0) { A.mode = Math.floor(Math.random() * 4); A.left = 2 + Math.random() * 4; const a = Math.random() * TAU; A.gx = lead.x + Math.sin(a) * (0.9 + Math.random()); A.gz = lead.z + Math.cos(a) * (0.9 + Math.random()); if (Math.random() < 0.22) A.say(pick(['Punch，我们去哪儿？', '看我看我！', '嘿嘿。', '你的奥兰真乖。', '我也想抱抱。', 'Punch 最好了！'])) }
+        if (A.left <= 0) { A.mode = Math.floor(Math.random() * 4); A.left = 2 + Math.random() * 4; const a = Math.random() * TAU; A.gx = lead.x + Math.sin(a) * (0.9 + Math.random()); A.gz = lead.z + Math.cos(a) * (0.9 + Math.random()); if (!lead.swim && !dry(A.gx, A.gz)) A.mode = 1; if (Math.random() < 0.22) A.say(pick(['Punch，我们去哪儿？', '看我看我！', '嘿嘿。', '你的奥兰真乖。', '我也想抱抱。', 'Punch 最好了！'])) }
         if (A.mode === 0) { gx = A.gx; gz = A.gz; sp = 1.5 } else { A.play(['', 'sit', 'cheer', 'groom'][A.mode]); A.face(lead.x, lead.z, dt, 3) }
       }
       if (sp) {
         const dx = gx - A.x, dz = gz - A.z, D = Math.hypot(dx, dz)
-        if (D > 0.12) { const q = Math.min(D, sp * dt), nx = A.x + dx / D * q, nz = A.z + dz / D * q; if (!world.blocked(nx, nz) || world.blocked(A.x, A.z)) { A.x = nx; A.z = nz } else { A.x += dz / D * q; A.z -= dx / D * q } A.turn += (((Math.atan2(dx, dz) - A.turn) % TAU + TAU + Math.PI) % TAU - Math.PI) * Math.min(1, dt * 9); A.play(A.wet ? 'walk4' : sp > 1.3 ? 'run' : 'walk', A.wet ? 1.8 : sp > 1.3 ? 0.7 * Math.max(sp, 2) : 1.6) } else if (A.clip === 'run' || A.clip === 'walk') A.play('stand')
+        if (D > 0.12) { const q = Math.min(D, sp * dt), nx = A.x + dx / D * q, nz = A.z + dz / D * q; const okay = (x, z) => (A.wet || lead.swim ? !world.wetBlocked(x, z) : true) && (!world.blocked(x, z) || A.wet) && (lead.swim || A.wet || dry(x, z)); if (okay(nx, nz) || !okay(A.x, A.z)) { A.x = nx; A.z = nz } else if (okay(A.x + dz / D * q, A.z - dx / D * q)) { A.x += dz / D * q; A.z -= dx / D * q } else if (okay(A.x - dz / D * q, A.z + dx / D * q)) { A.x -= dz / D * q; A.z += dx / D * q } A.turn += (((Math.atan2(dx, dz) - A.turn) % TAU + TAU + Math.PI) % TAU - Math.PI) * Math.min(1, dt * 9); A.play(A.wet ? 'walk' : sp > 1.3 ? 'run' : 'walk', A.wet ? 1.8 : sp > 1.3 ? 0.7 * Math.max(sp, 2) : 1.6) } else if (A.clip === 'run' || A.clip === 'walk') A.play('stand')
       } else if (A.clip === 'run' || A.clip === 'walk') A.play('stand')
       stand(A)
     }
@@ -129,10 +141,14 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
           else if (near < 3.2) b.a += gap(Math.atan2(guest.x - b.x, guest.z - b.z) - b.a) * Math.min(1, dt * 2.5)
           b.v += (speed - b.v) * Math.min(1, dt * 5)
           b.ph += b.v * dt * (b.v > 0.8 ? 11 : 15)
-          const g = world.ground(b.x, b.z); b.y += (g - b.y) * Math.min(1, dt * 12)
+          const r = 0.11 * b.s, g0 = world.ground(b.x, b.z), g = Math.max(g0, ...[[r, 0], [-r, 0], [0, r], [0, -r]].map(([p, q]) => { const h = world.ground(b.x + p, b.z + q); return h - g0 < 0.2 ? g0 + (h - g0) * 0.75 : g0 })); b.y += (g - b.y) * Math.min(1, dt * 12)
         }
+        // 坐着的和走路的是两个模型：站起来、坐下去都先直起身子再换，不会一眨眼变个样
+        const H = b.held, walking = !H && (b.v > 0.05 || b.mode !== 'sit')
+        if (walking && !b.walks) { b.walks = true; b.rear = 0.95 } else if (!walking && b.walks) { rear = 1.05; if (b.rear > 0.9) { b.walks = false; b.settle = 0.35 } }
+        b.settle = Math.max(0, (b.settle || 0) - dt)
         b.rear += (rear - b.rear) * Math.min(1, dt * 7)
-        const H = b.held, moving = !H && (b.v > 0.05 || b.rear > 0.08 || b.mode === 'go' || b.mode === 'meet'), run = Math.min(1, Math.max(0, b.v - 0.6) * 1.6)
+        const moving = !H && b.walks, run = Math.min(1, Math.max(0, b.v - 0.6) * 1.6)
         if (H) { mt.compose(v.set(H.x, H.y, H.z), q.setFromEuler(e.set(H.tip || 0, H.turn, H.roll || 0, 'YXZ')), s3.setScalar(b.s)); sit.setMatrixAt(i, mt); go.setMatrixAt(i, none) }
         else if (moving) {
           const bob = 0.008 * Math.abs(Math.sin(b.ph)) + run * 0.028 * Math.max(0, Math.sin(b.ph))
@@ -146,6 +162,6 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
   }
   out.small = all; out.walkers = walkers
   out.count = pals.length + walkers.length * 2 + all.length
-  out.update = (dt, night, lead, guest, quiet, focus, reach) => { t += dt; palStep(dt, lead, night, quiet); for (const w of walkers) { w.big.shown = w.kid.shown = night < 0.9; if (Math.abs(w.big.x - focus.x) + Math.abs(w.big.z - focus.z) < reach * 1.6 || Math.random() < 0.1 || !w.big.y) walk(w, dt, guest) } roam(dt, focus, reach, guest, night) }
+  out.update = (dt, night, lead, guest, quiet, focus, reach) => { t += dt; palStep(dt, lead, night, quiet); for (const w of walkers) { w.big.shown = w.kid.shown = night < 0.9; w.big.roams = w.kid.roams = false; if (Math.abs(w.big.x - focus.x) + Math.abs(w.big.z - focus.z) < reach * 1.6 || Math.random() < 0.1 || !w.big.y) walk(w, dt, guest) } roam(dt, focus, reach, guest, night) }
   return out
 }

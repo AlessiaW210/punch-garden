@@ -2,7 +2,7 @@
 // 树一年四季都在，秋天才红透。这里只挑位置，树的样子在 trees.js。
 // 这个文件是自己新写的。
 import { rng } from './kit/tools.js'
-import { LAYOUT, PLACES, FIELDS, ROAD_LINES, MOUNTAINS, pathDist, placeDist, riverDist, lakeDist, coastR } from './layout.js'
+import { LAYOUT, PLACES, FIELDS, ROAD_LINES, MOUNTAINS, pathDist, placeDist, riverDist, lakeDist, coastR, RIVER_LINES, LAKES } from './layout.js'
 import { islandY, mountainH } from './island.js'
 
 export const GROVE = { maple: null, ginkgo: [], osmanthus: [] }
@@ -48,5 +48,18 @@ export function groveSpots(old) {
     if (!open(x, z) || !gap(x, z, 1.8)) continue
     add(draw() < 0.7 ? 'maple' : 'ginkgo', x, z, 0.7 + draw() * 0.5); n++
   }
+  return out
+}
+
+/** 第十轮：河边和湖边的垂柳。隔一段一棵，枝条探到水面上。 */
+export function willowSpots(old) {
+  const out = [], draw = rng('willows')
+  const tryAt = (x, z) => {
+    if (pathDist(x, z) < 1.7 || placeDist(x, z).d < 1.2 || Math.hypot(x, z) < LAYOUT.garden + 2.5 || Math.hypot(x, z) > coastR(x, z) - 13 || mountainH(x, z) > 1.4) return
+    if (old.some(t => Math.hypot(t.x - x, t.z - z) < 2.1) || out.some(t => Math.hypot(t.x - x, t.z - z) < 4.2)) return
+    out.push({ kind: 'willow', x, z, y: islandY(x, z) - 0.04, s: 0.95 + 0.35 * draw(), turn: draw() * 6.28 })
+  }
+  for (const R of RIVER_LINES) for (let i = 10, s = 1; i < R.line.length - 12; i += 8, s = -s) { const p = R.line[i], o = p.w + 1.25 + 0.4 * draw(); tryAt(p.x + p.dz * o * s, p.z - p.dx * o * s) }
+  for (const L of LAKES) for (let k = 0; k < 14; k++) { const a = k / 14 * 6.28, u = Math.cos(a) * (L.rx + 1.3), w = Math.sin(a) * (L.rz + 1.3); tryAt(L.x + Math.cos(L.turn) * u + Math.sin(L.turn) * w, L.z - Math.sin(L.turn) * u + Math.cos(L.turn) * w) }
   return out
 }

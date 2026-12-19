@@ -19,9 +19,35 @@ function shell(mesh, bones, off, paint, mat) {
   return m
 }
 
+// 第十轮：能撑的伞有四种，香蕉叶、荷叶、一朵大花、一把真正的花布伞
+export const UMBRELLAS = ['leaf', 'lotus', 'flower', 'brolly']
+export const UMBRELLA_NAME = { leaf: '香蕉叶', lotus: '荷叶', flower: '大花', brolly: '花布伞' }
+const brollies = {}
+/** 一把伞：柄握在右手边，伞面在头顶。tint 换伞布的颜色。 */
+export function brollyGeo(kind, tint = 0) {
+  const key = kind + tint; if (brollies[key]) return brollies[key]
+  const K = new Kit(), P = [], C = [], I = [], c = new T.Color(), v = (x, y, z, h, k) => { P.push(x, y, z); c.set(h).multiplyScalar(k); C.push(c.r, c.g, c.b); return P.length / 3 - 1 }, cx = 0.06, cz = 0.04
+  let p = [0.24, 0.28, 0.16]; for (const q of [[0.22, 0.7, 0.13], [0.15, 1.05, 0.08], [cx, 1.36, cz]]) { K.beam(kind === 'brolly' ? 0x8a5a34 : 0x6fa844, p, q, 0.016); p = q }
+  const round = (R, rows, n, y, hue) => { const g0 = P.length / 3; for (let i = 0; i <= rows; i++) for (let j = 0; j <= n; j++) { const t = i / rows, a = j / n * Math.PI * 2, [r, h, k] = y(t, a), col = hue(t, a, j); v(cx + Math.sin(a) * r * R, h, cz + Math.cos(a) * r * R, col, k) } for (let i = 0; i < rows; i++) for (let j = 0; j < n; j++) { const a = g0 + i * (n + 1) + j; I.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2) } }
+  if (kind === 'lotus') round(0.66, 8, 40, (t, a) => [t * (1 + 0.04 * Math.sin(a * 5) * t), 1.34 + 0.09 * t * t - 0.16 * t ** 4 + 0.035 * Math.sin(a * 7) * t * t, 0.78 + 0.3 * t + 0.16 * Math.abs(Math.cos(a * 8)) ** 12], () => 0x6cae5a)
+  if (kind === 'flower') {
+    // 两圈花瓣，像一朵倒扣的大牡丹
+    for (const [n, R, y0, h0, h1, w] of [[9, 0.74, 1.32, 0xf7a8c4, 0xe86a9a, 0.3], [7, 0.5, 1.39, 0xffd0de, 0xf28ab0, 0.24]]) for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + w, sx = Math.sin(a), sz = Math.cos(a), row = []; for (let i = 0; i <= 6; i++) { const t = i / 6, r = R * t, half = w * Math.sin(Math.min(1, t * 0.9 + 0.1) * Math.PI) ** 0.6 + 0.01, y = y0 + 0.12 * Math.sin(t * 2.2) - 0.16 * t * t, col = new T.Color(h1).lerp(new T.Color(h0), t).getHex(); row.push([-1, 0, 1].map(s => v(cx + sx * r + sz * half * s, y - 0.035 * Math.abs(s) + 0.012 * Math.sin(k * 3 + i), cz + sz * r - sx * half * s, col, 0.92 + 0.1 * (s === 0)))) } for (let i = 0; i < 6; i++) for (let s = 0; s < 2; s++) I.push(row[i][s], row[i + 1][s], row[i][s + 1], row[i][s + 1], row[i + 1][s], row[i + 1][s + 1]) }
+    for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.028 * Math.sqrt(i); K.put(G.ball, i % 2 ? 0xffd23a : 0xf2a82a, cx + Math.sin(a) * r, 1.43, cz + Math.cos(a) * r, 0.022) }
+  }
+  if (kind === 'brolly') {
+    const S = [[0xe8503a, 0xfff4e0], [0x3a9ad8, 0xfff4e0], [0xf2b430, 0xe86a4a], [0x8a5ac0, 0xf6d8ee]][tint % 4]
+    round(0.64, 7, 48, (t, a) => { const rib = Math.abs(Math.sin(a * 4)); return [t * (1 - 0.06 * t * rib), 1.5 - 0.26 * t * t - 0.03 * t * t * (1 - rib) + 0.03 * t ** 3 * rib, 0.86 + 0.16 * rib] }, (t, a) => t > 0.93 ? 0xffffff : S[Math.floor(a / (Math.PI / 4) + 1e-4) % 2])
+    for (let j = 0; j < 8; j++) { const a = j / 8 * Math.PI * 2; K.beam(0xd8d0c0, [cx, 1.36, cz], [cx + Math.sin(a) * 0.5, 1.335, cz + Math.cos(a) * 0.5], 0.006); K.put(G.ball, 0xffffff, cx + Math.sin(a) * 0.64, 1.21, cz + Math.cos(a) * 0.64, 0.016) } K.beam(0x8a5a34, [cx, 1.36, cz], [cx, 1.58, cz], 0.012); K.put(G.ball, S[0], cx, 1.59, cz, 0.024)
+  }
+  const g = K.mesh(null).geometry.toNonIndexed(), gp = g.attributes.position, gc = g.attributes.color, base = P.length / 3
+  for (let i = 0; i < gp.count; i++) { P.push(gp.getX(i), gp.getY(i), gp.getZ(i)); C.push(gc.getX(i), gc.getY(i), gc.getZ(i)); I.push(base + i) }
+  const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('color', new T.Float32BufferAttribute(C, 3)); q.setIndex(I); q.computeVertexNormals(); return brollies[key] = q
+}
+
 export function makeGear({ scene, friends, me, bits }) {
-  const S = friends.state, sets = { vest: [], dive: [], ring: [], leaf: [] }
-  let ready = false, dry = 0, bubble = 0, leafK = 0
+  const S = friends.state, sets = { vest: [], dive: [], ring: [], leaf: [], lotus: [], flower: [], brolly: [] }
+  let ready = false, dry = 0, bubble = 0, leafK = 0, held = 'leaf'
   const put = (set, mesh, parent) => { if (!mesh) return null; mesh.visible = false; if (parent) parent.add(mesh); sets[set].push(mesh); return mesh }
   function build() {
     const root = S.punch.root, skins = []; root.traverse(o => { if (o.isSkinnedMesh) skins.push(o) })
@@ -54,6 +80,7 @@ export function makeGear({ scene, friends, me, bits }) {
       const L = new T.Group(), leaf = new T.Mesh(g, lambert({ emissive: 0x16300a })), K = new Kit(); let p = [0.24, 0.3, 0.16]; for (const q of [[0.25, 0.7, 0.1], [0.2, 1.05, -0.06], [0.08, 1.24, -0.3], [0, 1.27, -0.6]]) { K.beam(0x8ac04a, p, q, 0.016); p = q }
       leaf.castShadow = true; L.add(leaf, K.mesh(mat)); put('leaf', L, friends.group)
     }
+    for (const k of ['lotus', 'flower', 'brolly']) { const m = new T.Mesh(brollyGeo(k), lambert({ side: T.DoubleSide, emissive: 0x181410 })); m.castShadow = true; put(k, m, friends.group) }
     ready = true
   }
   const W = new T.Vector3()
@@ -65,11 +92,14 @@ export function makeGear({ scene, friends, me, bits }) {
     const now = me.on ? me.gear : null
     for (const k of ['vest', 'dive', 'ring']) for (const m of sets[k]) m.visible = now === k
     const calm = !S.control ? !['flying', 'leaf'].includes(S.where) : S.where !== 'flying' && !me.swim && !me.air && !me.climbing && !me.act && me.clip !== 'run'
-    leafK += ((rain > 0.25 && calm ? 1 : 0) - leafK) * Math.min(1, dt * 5)
-    for (const m of sets.leaf) { m.visible = leafK > 0.03; m.scale.setScalar(Math.max(0.001, leafK)); m.rotation.z = 0.04 * Math.sin(performance.now() / 500) }
+    // 头顶有树、有大伞、有屋檐时，自己的伞就收起来（第十轮）
+    const up = rain > 0.25 && calm && !out.covered
+    if (leafK < 0.05) held = out.kind
+    leafK += ((up && held === out.kind ? 1 : 0) - leafK) * Math.min(1, dt * 6); out.open = leafK
+    for (const k of UMBRELLAS) for (const m of sets[k]) { if (k !== held) { m.visible = false; continue } m.visible = leafK > 0.03; m.scale.setScalar(Math.max(0.001, leafK)); m.rotation.z = 0.04 * Math.sin(performance.now() / 500) }
     // 水下吐泡泡
     if (me.diving && (bubble -= dt) < 0) { bubble = 0.5 + Math.random() * 0.9; out.puff = true }
   }
-  const out = { update, sets, take: () => { const p = out.puff; out.puff = false; return p } }
+  const out = { update, sets, kind: 'leaf', covered: false, open: 0, take: () => { const p = out.puff; out.puff = false; return p } }
   return out
 }

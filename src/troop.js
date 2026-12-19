@@ -39,7 +39,7 @@ export function makeTroop(cast, world) {
     F.members = F.who.map((w, k) => {
       const a = k / F.who.length * Math.PI * 2 + 0.6, r = F.bath ? 0.55 : F.r * 0.6
       const kind = w === 'baby' ? 'macaque-kid' : 'macaque-' + w
-      const A = cast.hire(kind, { x: F.home.x + Math.sin(a) * r, z: F.home.z + Math.cos(a) * r, turn: a + Math.PI, scale: w === 'baby' ? 0.6 : 1 })
+      const A = cast.hire(kind, { x: F.home.x + Math.sin(a) * r, z: F.home.z + Math.cos(a) * r, turn: a + Math.PI, scale: w === 'baby' ? 0.6 : 1 }); A.roams = !F.bath; A.deep = !!F.bath
       Object.assign(A, { role: w, fam: F, greeted: 0, wait: 0, lap: null })
       members.push(A)
       return A

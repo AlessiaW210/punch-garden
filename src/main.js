@@ -1,8 +1,13 @@
 // 主程序：渲染器、正交相机、三盏灯、镜头后期；浮空大岛、中心高台和神树；时间和四季。
 import * as T from 'three'
 import './points.js'
+import { makeWetland, wetlandPlay } from './wetland.js'
+import { makeShelter, rainPlay } from './shelter.js'
+import { summerPlay } from './summer.js'
+import { BEACH, beachPalms, makeBeach, beachPlay } from './beach.js'
+import { makeMapView } from './mapview.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { rng } from './kit/tools.js'
+import { rng, glowTexture } from './kit/tools.js'
 import { makeGrain } from './kit/grain.js'
 import { makeLens, cloudTexture } from './kit/post.js'
 import { SEASONS } from './palette.js'
@@ -38,8 +43,8 @@ import { makeCountryside } from './countryside.js'
 import { makeWaters } from './waters.js'
 import { makeMagicLeaves, makeTreeDoor } from './magic.js'
 import { MAGIC_LEAVES, TREE_DOOR } from './story.js'
-import { LAYOUT, PLACES, FIELDS } from './layout.js'
-import { groveSpots, GROVE } from './groves.js'
+import { LAYOUT, PLACES, FIELDS, WETLAND, riverDist, lakeDist, pathDist, coastR } from './layout.js'
+import { groveSpots, willowSpots, GROVE } from './groves.js'
 import { makeBumpy } from './bumpy.js'
 import { makeAutumn } from './autumn.js'
 import { makeSnacks, snackSpots } from './snacks.js'
@@ -101,7 +106,7 @@ const MOOD = {
   // 第七轮：冬天的太阳换成暖金色、压低一点，影子还是蓝紫的，雪地上一暖一冷就有了层次
   winter: { bg: 0xc4dcf6, bgK: 0.55, sat: 1.06, tint: [1.0, 0.99, 1.04], sun: 0xffe2b4, sunK: 0.5, sunMul: 1.05, hemiMul: 0.86, low: 0.62 },
 }
-const moodColor = new T.Color()
+const moodColor = new T.Color(), moodV = new T.Vector3(), moodU = new T.Vector3()
 const sun = new T.DirectionalLight(0xffffff, 2)
 sun.castShadow = true
 sun.shadow.mapSize.set(4096, 4096)
@@ -169,7 +174,9 @@ const clearOfMill = s => Math.hypot(s.x - WINDMILL.x, s.z - WINDMILL.z) > 9
 const carts = snackSpots(), offCarts = s => !carts.some(c => Math.hypot(c.x - s.x, c.z - s.z) < 1.5)
 const oldTrees = [...centre.treeSpots, ...mountains.treeSpots, ...country.treeSpots, ...houses.treeSpots].filter(clearOfMill).filter(offCarts)
 const newTrees = groveSpots(oldTrees).filter(clearOfMill).filter(offCarts)
-const treeSpots = [...oldTrees.filter(t => Math.hypot(t.x - GROVE.maple.x, t.z - GROVE.maple.z) > GROVE.maple.clear), ...newTrees]
+const banks = willowSpots(oldTrees.concat(newTrees)).filter(clearOfMill).filter(offCarts)
+const onBeach = s => Math.hypot(s.x - BEACH.x, s.z - BEACH.z) < 8.5
+const treeSpots = [...beachPalms(), ...oldTrees.filter(t => !onBeach(t)).filter(t => Math.hypot(t.x - GROVE.maple.x, t.z - GROVE.maple.z) > GROVE.maple.clear), ...newTrees.filter(t => !onBeach(t)), ...banks]
 const trees = makeTrees(grain, treeSpots)
 scene.add(trees.group)
 
@@ -202,6 +209,8 @@ const autumn = makeAutumn({ scene, grain, world, bits })
 const snacks = makeSnacks({ scene, grain, cast, world, spots: carts })
 const lotus = makeLotus({ scene, grain, cast, world, bits })
 const shrubs = makeShrubs({ scene, grain, world, treeSpots, avoid: [...carts.map(c => ({ ...c, r: 2 })), { ...GROVE.maple, r: 6 }, { x: WINDMILL.x, z: WINDMILL.z, r: 7 }, { x: stages.hearth.x, z: stages.hearth.z, r: 3.5 }] })
+const beach = makeBeach({ scene, grain, cast, world, bits })   // 第十轮：沙滩乐园
+const wetland = makeWetland({ scene, grain, world, bits })      // 第十轮：候鸟湿地
 const meadows = makeMeadows({ scene, grain, islandY, world })
 const herd = makeHerd({ scene, grain, cast, world, bits })
 const FAR = new T.Vector3(1e6, 0, 1e6)
@@ -220,21 +229,42 @@ const butterflies = makeButterflies({ scene, world, flowers: meadows.heads })
 const reef = makeReef({ scene, grain, world })
 const gear = makeGear({ scene, friends, me, bits })
 bits.camera = player.camera
+const shelter = makeShelter({ scene, world, treeSpots, cast, herd, gear, dry: [...beach.dry, wetland.dry, { x: T0.x, z: T0.z, r: 3, top: treeBase.y + 2.2, what: '神树' }] })   // 第十轮：躲雨
 // 第九轮：灯杆、柱子、栏杆、水边的石头、小摊这些也印进「走不过去」的格子；鸡和狗按真正的地面重新站好
 {
   const solidOf = g => { const L = []; g.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.material.userData && o.material.userData.grainKind === 'walls') L.push(o) }); return L }
-  world.addSolids([centre, lamps, waters, country].flatMap(s => solidOf(s.group)))
+  const boats = new Set([...waters.boatMeshes, lotus.boat.mesh]), still = L => L.filter(m => !boats.has(m)), hedge = []
+  centre.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.material.userData && o.material.userData.grainKind === 'leaf') hedge.push(o) })
+  world.addSolids([...still([centre, lamps, waters, country].flatMap(s => solidOf(s.group))), ...beach.solids, ...wetland.solids, ...hedge])
+  // 第十轮：系在码头的船、木筏、桥桩在水里也挡路；房子、亭子、小摊占的地方给镜头和降落用
+  waters.boatMeshes.forEach((m, i) => { m.position.y = waters.boats[i].y ?? m.position.y }); scene.updateMatrixWorld(true)
+  world.addWet([...waters.boatMeshes, reef.raft.mesh, ...still([waters, centre].flatMap(s => solidOf(s.group)))])
+  const skip = new Set([island.group, windmill.group, lotus.boat.mesh, ...waters.boatMeshes, ...magic.leaves.map(l => l.group), ...houses.swings]), airy = []
+  const walk = o => { if (skip.has(o)) return; if (o.isMesh && !o.isInstancedMesh && o.material.userData && o.material.userData.grainKind === 'walls') airy.push(o); o.children.forEach(walk) }
+  walk(scene); world.addAir(airy); world.addAir(hedge)
 }
 const barn = country.stand(world)
 const smalls = [...herd.small, ...monkeys.spots]
+// 坐在河里、湖里的挪到最近的岸上；坐在坡上的按高的那一侧坐，不陷进土里（第十轮）
+for (const s of monkeys.spots) {
+  const w = world.water(s.x, s.z); if (w === null || s.y > w - 0.04 || s.y < w - 1.5) continue
+  for (let k = 1; k < 400; k++) { const a = k * 2.39996, r = 0.25 * Math.sqrt(k), x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r, g = world.ground(x, z, s.y + 1.5), v = world.water(x, z); if ((v === null || g > v + 0.02) && !world.blocked(x, z) && !monkeys.spots.some(o => o !== s && Math.hypot(o.x - x, o.z - z) < 0.45)) { s.x = x; s.z = z; s.y = g; break } }
+}
+for (const s of monkeys.spots) { const g = world.ground(s.x, s.z, s.y + 0.5); if (Math.abs(g - s.y) < 0.5) s.y = Math.max(g, ...[[0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].map(([a, b]) => { const h = world.ground(s.x + a, s.z + b, s.y + 0.5); return h - g < 0.3 ? g + (h - g) * 0.8 : g })) }
+cast.env.world = world
+{ const P = new T.Vector3(); cast.env.seen = A => { if (!me.on) return camera.zoom > 1.2; P.set(A.x, A.y + 0.3, A.z).project(player.camera); return P.z < 1 && Math.abs(P.x) < 1.15 && Math.abs(P.y) < 1.2 } }
+friends.state.sky = world
 
 /** 身边的猴子、小鸡小狗占多大地方：Punch 走到跟前会停住或绕开，不会从它们身上穿过去。 */
 function feelBodies() {
   const L = []
-  const near = (x, z) => Math.abs(x - me.x) < 2.5 && Math.abs(z - me.z) < 2.5
+  const near = (x, z) => Math.abs(x - me.x) < 3 && Math.abs(z - me.z) < 3
   for (const a of cast.actors) if (a.shown !== false && !a.lap && !a.ghost && near(a.x, a.z) && Math.abs(a.y - me.y) < 0.8) L.push({ x: a.x, z: a.z, r: a.kind === 'macaque-kid' ? 0.24 : 0.32 })
   for (const s of smalls) if (!s.held && near(s.x, s.z) && Math.abs(s.y - me.y) < 0.8) L.push({ x: s.x, z: s.z, r: 0.27 })
   for (const a of barn) for (const s of a.list) if (near(s.x, s.z) && Math.abs(s.y - me.y) < 0.6) L.push({ x: s.x, z: s.z, r: a.peck ? 0.16 : 0.24 })
+  // 乌篷船和小帆船：沿着船身一串圆，游过来会贴着船边滑开
+  const hull = (x, z, a, r, n, half, side) => { if (near(x, z)) for (let i = 0; i < n; i++) { const o = (i / (n - 1) * 2 - 1) * half; L.push({ x: x + Math.sin(a) * o, z: z + Math.cos(a) * o, r: side - Math.abs(o) * 0.12 }) } }
+  if (me.y < LAYOUT.sea + 0.35 && !me.ride) { const B = lotus.boat; hull(B.x, B.z, B.turn, 1, 9, 1.45, 0.72); for (const b of waters.boats) hull(b.x, b.z, b.turn, 1, 7, 1.15, 0.66); for (const f of beach.floats) if (near(f.m.position.x, f.m.position.z)) L.push({ x: f.m.position.x, z: f.m.position.z, r: f.r + 0.2 }) }
   me.bodies = L
 }
 
@@ -264,6 +294,9 @@ function applyLight() {
   hemi.intensity *= 1 + (M.hemiMul - 1) * day
   // 阴天：太阳藏起来，天光变灰变匀
   sun.intensity *= 1 - 0.72 * cast0; hemi.color.lerp(moodColor.set(0xb4bec8), 0.6 * cast0 * day); hemi.intensity *= 1 + 0.12 * cast0
+  // 第十轮：闪电亮一下；夏天正午的太阳更烈
+  if (weather.pour > 0.01) { hemi.intensity *= 1 - 0.4 * weather.pour * day; sun.intensity *= 1 - 0.5 * weather.pour; hemi.color.lerp(moodColor.set(0x8fa4c0), 0.4 * weather.pour) }   // 暴雨压下来，天色发蓝发暗
+  hemi.intensity *= 1 + 1.5 * weather.flash; if (weather.heat > 0.01) { sun.intensity *= 1 + 0.16 * weather.heat; sun.color.lerp(moodColor.set(0xfff0c8), 0.4 * weather.heat) }
   // 影子只在看着的地方画：太阳跟着镜头的目标走，影子的范围随远近变
   const reach = me.on ? 17 : clamp(1.5 * VIEW / camera.zoom, 22, 150)
   // 站在地上看时影子要贴着脚；俯看时给大一点的偏移，免得地面起条纹
@@ -273,7 +306,12 @@ function applyLight() {
   sun.target.position.copy(controls.target)
   const dir = lightDirection(clock.hour, L.night)
   dir.y *= 1 + (M.low - 1) * day; dir.normalize()
-  sun.position.copy(dir).multiplyScalar(180).add(controls.target)
+  {
+    // 影子图的格子对齐着挪（第十轮）：跑起来的时候影子的边不再闪
+    const cell = reach * 2 / 4096, R = moodV.set(dir.z, 0, -dir.x).normalize(), U = moodU.crossVectors(dir, R), c = controls.target, r = c.dot(R), u = c.dot(U)
+    sun.target.position.addScaledVector(R, Math.round(r / cell) * cell - r).addScaledVector(U, Math.round(u / cell) * cell - u)
+  }
+  sun.position.copy(dir).multiplyScalar(180).add(sun.target.position)
   if (sky) sky.update(0, L)
   fill.color.copy(L.fill); fill.intensity = L.fillI
   // 雪地的影子（第五轮）：冬天，或者镜头看着抱抱雪坡时，天光偏淡紫和天蓝，影子就是淡紫天蓝的，不是灰黑
@@ -286,6 +324,8 @@ function applyLight() {
     }
   }
   L.bg.lerp(moodColor.set(M.bg), M.bgK * day).lerp(moodColor.set(0x8d9aa6).multiplyScalar(1 - 0.75 * L.night), 0.62 * cast0)
+  if (weather.pour > 0.01) L.bg.lerp(moodColor.set(0x5c6b80).multiplyScalar(1 - 0.75 * L.night), 0.62 * weather.pour)
+  if (weather.flash > 0.01) L.bg.lerp(moodColor.set(0xdcdcf6), 0.5 * weather.flash)
   if (me.on && me.diving) {   // 水下：蓝绿色的光，远处融进海水里
     L.bg.set(0x1c86a4).multiplyScalar(1 - 0.6 * L.night); sun.intensity *= 0.62; sun.color.lerp(moodColor.set(0xa8f0f0), 0.5)
     hemi.color.lerp(moodColor.set(0x7fe0ec), 0.7); hemi.groundColor.lerp(moodColor.set(0x3a90a0), 0.6); hemi.intensity *= 0.85
@@ -320,8 +360,29 @@ resize()
 
 const clockLabel = document.getElementById('clock')
 const hourInput = document.getElementById('hour')
+/** 这一季过了几成：刚入秋是 0，快入冬是 1。 */
+const lateness = () => ((clock.dayOfYear - { spring: 30, summer: 120, autumn: 210, winter: 300 }[season] + 360) % 360) / 90
+// 第十轮：耳朵边有什么。四分之一秒看一次周围，声音慢慢跟过去；脚步每走一步响一下，踩着什么就是什么声
+const ear = { river: 0, lake: 0, sea: 0, trees: 0, houses: 0, marsh: 0, high: 0, fall: 0, field: 0, fire: 0, warm: 0 }, foot = { x: 0, z: 0, d: 0 }; let earNext = 0
+function hear(dt) {
+  const p = controls.target, far = me.on ? 1 : Math.min(1, 0.35 * camera.zoom), close = (d, r) => Math.max(0, 1 - Math.max(0, d) / r) * far
+  if ((earNext -= dt) < 0) {
+    earNext = 0.25; const r = Math.hypot(p.x, p.z), H = stages.hearth
+    ear.river = close(riverDist(p.x, p.z), 9); ear.lake = close(Math.max(0, lakeDist(p.x, p.z).d), 14); ear.sea = close(coastR(p.x, p.z) - r, 17); ear.marsh = close(Math.hypot(p.x - WETLAND.x, p.z - WETLAND.z) - WETLAND.size, 9)
+    ear.trees = Math.min(1, shelter.trees(p.x, p.z, me.on ? 6 : 10) / 7) * (me.on ? 1 : 0.7); ear.high = Math.min(1, Math.max(0, p.y - 2) / 9); ear.houses = close(Math.min(...PLACES.filter(q => /village|food|school/.test(q.id)).map(q => Math.hypot(p.x - q.x, p.z - q.z) - q.size * 0.6)), 8)
+    ear.field = Math.max(...FIELDS.map(F => close(Math.hypot(p.x - F.x, p.z - F.z), 22))); ear.fall = close(Math.hypot(p.x - stages.feast.center.x, p.z - stages.feast.center.z), 24); ear.fire = H.shown ? close(Math.hypot(p.x - H.x, p.z - H.z), 9) : 0
+    ear.warm = Math.max(ear.fire, season === 'winter' && shelter.now && shelter.now.what === '屋檐' ? 0.6 * ear.houses : 0)
+  }
+  sound.update(dt, { season, night, hour: clock.hour, late: lateness(), on: me.on, rain: weather.rain, pour: weather.pour, kind: weather.kind, gust: weather.gust, damp: weather.wetness, covered: !!shelter.now, under: me.diving, ...ear })
+  if (me.on && !me.air && !me.swim && !me.ride && !me.flying()) {
+    foot.d += Math.min(0.2, Math.hypot(me.x - foot.x, me.z - foot.z))
+    if (foot.d > (me.clip === 'run' ? 0.42 : 0.26)) { foot.d = 0; const deck = me.y > world.ground(me.x, me.z, -1e9) + 0.06, w = world.water(me.x, me.z), sand = Math.hypot(me.x, me.z) > coastR(me.x, me.z) - 6 || Math.hypot(me.x - BEACH.x, me.z - BEACH.z) < BEACH.size; sound.step(deck ? 'wood' : w !== null && me.y < w ? 'wet' : me.snow ? 'snow' : pathDist(me.x, me.z) < 0.7 ? 'stone' : sand ? 'sand' : season === 'autumn' ? 'leaf' : 'grass') }
+  }
+  foot.x = me.x; foot.z = me.z
+}
 function step(dt) {
   seconds += dt
+  me.hour = clock.hour; shelter.update(dt, weather, me, season)
   weather.update(dt, season, night, me, controls.target, sunDir, camera.zoom)
   clock.advance(dt)
   applyLight()
@@ -338,7 +399,7 @@ function step(dt) {
   lamps.setNight(night, pixelsPerUnit)
   centre.update(dt, night, clock.hour, pixelsPerUnit)
   mountains.update(dt, night, pixelsPerUnit)
-  waters.update(dt, night, lightAt(clock.hour).sky)
+  waters.update(dt, night, lightAt(clock.hour).sky, 0.22 * weather.overcast + 0.3 * weather.pour * (1 - 0.6 * night) + 0.36 * night)
   country.update(dt, night)
   monkeys.update(dt, controls.target, me.on ? 45 : 40 / camera.zoom + 20)
   labels.update(camera.zoom, night, me.on ? player.camera : null)
@@ -349,14 +410,14 @@ function step(dt) {
   troop.update(dt, night, me)
   stages.update(dt, night, season, clock.hour)
   acts.update(dt, season, night, clock.hour)
-  cast.update(dt, controls.target, me.on ? 60 : 45 / camera.zoom + 25)
-  // 贴着镜头的猴子先不画，免得挡住 Punch
-  if (me.on) for (const a of cast.actors) if (a.ready && a.root.visible && Math.hypot(a.x - player.camera.position.x, a.y + 0.4 - player.camera.position.y, a.z - player.camera.position.z) < 1.15) a.root.visible = false
+  cast.update(dt, controls.target, me.on ? 78 : 45 / camera.zoom + 30)
+  // 镜头钻进了谁的身子里才不画它（第十轮：原来离镜头一米多就不画，看起来像闪退）
+  if (me.on) for (const a of cast.actors) if (a.ready && a.root.visible && Math.hypot(a.x - player.camera.position.x, a.y + 0.35 * a.scale - player.camera.position.y, a.z - player.camera.position.z) < 0.42) a.root.visible = false
   bits.update(dt)
   if (me.on) feelBodies()
   {
     autumn.update(dt, night, season, clock.hour, pixelsPerUnit, me, controls.target, weather)
-    skyClouds.update(dt, weather.overcast, me.on ? player.camera : camera, me.on, lightAt(clock.hour), sunDir, weather.gust)
+    skyClouds.update(dt, weather.overcast, me.on ? player.camera : camera, me.on, lightAt(clock.hour), sunDir, weather.gust, weather.pour, weather.flash)
     skyClouds.mesh.visible &&= !me.diving
     birds.update(dt, night, season, weather.rain, controls.target, me.on ? me : null, me.on ? 48 : 34 / camera.zoom + 20)
     butterflies.update(dt, night, season, weather.rain, controls.target)
@@ -374,18 +435,19 @@ function step(dt) {
   }
   harvest.update(dt, night, season, pixelsPerUnit, me.on ? punch.position : FAR)
   {
-    const p = controls.target, close = (x, z, r) => Math.max(0, 1 - Math.hypot(p.x - x, p.z - z) / r) * (me.on ? 1 : Math.min(1, camera.zoom))
-    sound.update(dt, season, night, { field: Math.max(...FIELDS.map(F => close(F.x, F.z, 22))), fire: stages.hearth.shown ? close(stages.hearth.x, stages.hearth.z, 9) : 0, fall: close(stages.feast.center.x, stages.feast.center.z, 24), rain: weather.rain })
+    hear(dt)
   }
+  beach.update(dt, night, season, weather.rain, me); wetland.update(dt, night, season, me, controls.target, pixelsPerUnit)
   ui.update(dt)
   houses.update(dt, night, pixelsPerUnit)
   if (me.on) {
-    player.follow(dt)
+    mapView.update(dt); player.follow(dt)
     controls.target.copy(punch.position)          // 影子、蝴蝶、近处的猴子都跟着 Punch
     bubbles.update(dt, player.camera, innerWidth, innerHeight, 16)
   } else {
     follow()
     // 拉远了能绕到岛的下面往上看；拉近时停在地平线，免得钻进土里（第八轮）
+    mapView.update(dt)
     controls.maxPolarAngle = Math.PI / 2 - 0.04 + 1.0 * smooth(0.42, 0.2, camera.zoom)
     controls.update(dt)
     bubbles.update(dt, camera, innerWidth, innerHeight, camera.zoom > 2.2 ? 1e9 : 0)
@@ -400,7 +462,7 @@ function draw() {
   if (me.on) {
     // 第三人称：虚化收得很轻，远景看得清
     player.camera.top = 5
-    lens({ camera: player.camera, night, blur: 0.3, weather: me.diving ? null : { clouds, seconds, overcast: weather.overcast }, grade: { sat: M0.sat * (1 - 0.12 * weather.overcast), tint: M0.tint } })
+    lens({ camera: player.camera, night, blur: 0.3, weather: me.diving ? null : { clouds, seconds, overcast: weather.overcast, heat: weather.heat }, grade: { sat: M0.sat * (1 - 0.12 * weather.overcast), tint: M0.tint } })
     return
   }
   const top = camera.top
@@ -412,11 +474,21 @@ function draw() {
 
 // ---------- 自己带 Punch 走 ----------
 const acts = makeActs({ scene, me, ui, bits, world, stages, troop, mountains, windmill, houses, treeSpots, bubbles, clock, cast, herd, smalls, gear, reef, weather,
-  more: act => makeSeasonPlay({ me, ui, bits, world, clock, autumn, lotus, snacks, herd, act, scene }),
+  more: act => {
+    const L = [makeSeasonPlay({ me, ui, bits, world, clock, autumn, lotus, snacks, herd, act, scene }), beachPlay({ beach, me, ui, bits, world, act, herd, scene }), wetlandPlay({ wet: wetland, me, ui, bits, world, act, herd, clock }),
+      rainPlay({ shelter, gear, weather, me, ui, world, act, herd, sound }), summerPlay({ me, ui, bits, world, act, herd, scene, shelter, treeSpots, sound, glow: glowTexture() })]
+    L.unshift(L.splice(3, 1)[0])      // 下雨时「躲雨」排在最前面
+    return { offers: at => L.flatMap(p => p.offers(at)), trips: L.flatMap(p => p.trips), sync: (...a) => L.forEach(p => p.sync(...a, lateness())) }
+  },
   setSeason: key => { clock.jumpToSeason(key); applyLight() } })
 document.querySelectorAll('[data-sky]').forEach(b => b.addEventListener('click', () => { weather.set(b.dataset.sky); document.querySelectorAll('[data-sky]').forEach(x => x.classList.toggle('on', x === b)) }))
+weather.eye = () => player.cam.yaw
+weather.onFlash = km => { sound.thunder(km); if (me.on && !me.act && Math.random() < 0.4) me.say(pickOne(['奥兰别怕，我抱着你。', '天上在搬家具。', '好亮！一、二、三……']), 3) }
+wetland.look(() => me.on ? player.camera.position : me)
+wetland.call = kind => sound.play(kind === 'crane' ? 'crane' : 'geese', me.on ? 1 : 0.6)
+const pickOne = a => a[Math.floor(Math.random() * a.length)]
 weather.onPhase = p => { if (!me.on || me.act || season === 'winter') return; if (p === 'cloudy') me.say('天暗下来了，要下雨啦。', 3); if (p === 'rain') me.say('下雨啦！奥兰，躲到叶子底下来。', 3.2) }
-weather.onClear = () => { if (!me.on) return; if (!me.act) { ui.toast('雨停了。空山新雨后', 3.5); me.say('雨停了！你看，有彩虹！', 3.5) } }
+weather.onClear = () => { if (season === 'summer' || season === 'spring') sound.frogs(season === 'summer' ? 55 : 14); if (!me.on) return; if (!me.act) { ui.toast('雨停了。空山新雨后', 3.5); me.say('雨停了！你看，有彩虹！', 3.5) } }
 const before = { zoom: 1 }
 me.onPace = run => { const b = document.getElementById('do-pace'); b.classList.toggle('fast', run); b.querySelector('span').textContent = run ? '跑步中' : '散步中' }
 me.onFrogs = () => sound.frogs()
@@ -428,7 +500,7 @@ function startPlay() {
   punch.visible = true; controls.enabled = false; camera.zoom = 3
   card.classList.remove('open')
   document.body.classList.add('playing')
-  ui.toast('你和 Punch 一起走。WASD 或左下角的摇杆走路，拖动画面转头看', 6)
+  ui.toast('你和 Punch 一起走。WASD 或摇杆走路，拖动画面转头看', 6)
 }
 me.onLeave = () => {
   document.body.classList.remove('playing', 'peek')
@@ -453,6 +525,11 @@ for (const [name, end, only] of acts.trips) {
   tripList.append(b)
 }
 
+// 俯看全岛时的移动、转动、缩放，和能搬家的摇杆（第十轮）
+const mapView = makeMapView({ camera, controls, stick: ui.stick, ground: (x, z) => world.ground(x, z, 1e9), playing: () => me.on,
+  dist: k => { player.cam.dist = Math.max(1.1, Math.min(14, player.cam.dist * k)); if (me.shot) me.shot.dist = player.cam.dist },
+  onTouch: () => { if (me.on) return; mapView.free = true; tour = null; flight = null; if (following) setFollow(false); if (controls.autoRotate) spinTo(false) } })
+
 let last = performance.now()
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.1, (now - last) / 1000)
@@ -461,7 +538,7 @@ renderer.setAnimationLoop(now => {
   draw()
 })
 // 测试用：预览窗格隐藏时直接推进和出图
-window.__garden = { barn, grain, weather, skyClouds, birds, butterflies, gear, reef, renderer, meadows, herd, autumn, snacks, lotus, shrubs, labels, GROVE, island, player, me, acts, ui, world, stages, cast, bubbles, scene, goTo, friends, troop, houses, setFollow, step, draw, clock, camera, controls, magic, choose: id => choose(id) }
+window.__garden = { sound, shelter, wetland, beach, barn, grain, weather, skyClouds, birds, butterflies, gear, reef, renderer, meadows, herd, autumn, snacks, lotus, shrubs, labels, GROVE, island, player, me, acts, ui, world, stages, cast, bubbles, scene, goTo, friends, troop, houses, setFollow, step, draw, clock, camera, controls, magic, choose: id => choose(id) }
 
 // 界面：钟点滑块、快慢、四季
 hourInput.addEventListener('input', () => { clock.setHour(Number(hourInput.value)); applyLight() })
@@ -473,7 +550,8 @@ document.querySelectorAll('[data-season]').forEach(b => b.addEventListener('clic
   clock.jumpToSeason(b.dataset.season); applyLight()
 }))
 const spin = document.getElementById('spin')
-spin.addEventListener('click', () => { controls.autoRotate = !controls.autoRotate; spin.classList.toggle('on', controls.autoRotate); spin.textContent = controls.autoRotate ? '转' : '停' })
+const spinTo = on => { controls.autoRotate = on; spin.classList.toggle('on', on); spin.textContent = on ? '自己慢慢转' : '停着' }
+spin.addEventListener('click', () => spinTo(!controls.autoRotate))
 const pb = document.getElementById('punch')
 pb.addEventListener('click', () => { punch.visible = !punch.visible; pb.classList.toggle('on', punch.visible) })
 
@@ -526,6 +604,7 @@ function goTo(id) {
   setFollow(false)
   const p = id === 'tree' ? { x: 0, z: 0, zoom: 1 } : id === 'all' ? { x: 0, z: 0, zoom: 0.1 } : { ...PLACES.find(q => q.id === id), zoom: 1.1 }
   const y = id === 'tree' ? 3.4 : islandY(p.x, p.z) + 1
+  mapView.free = false
   flight = { from: controls.target.clone(), to: new T.Vector3(p.x, y, p.z), zoom0: camera.zoom, zoom1: p.zoom, t: 0 }
 }
 function fly(dt) {

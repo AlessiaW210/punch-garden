@@ -49,7 +49,7 @@ export function makeCast(scene, bubbles) {
     const A = {
       kind, kid: kind === 'macaque-kid', name: o.name || '', x: o.x || 0, y: o.y || 0, z: o.z || 0, turn: o.turn || 0, pitch: 0,
       scale: o.scale || 1, shown: true, clip: 'sit', rate: 1, root: null, ready: false, held: null,
-      homeTurn: o.turn || 0,
+      homeTurn: o.turn || 0, size: 0,
     }
     let mixer = null, clips = null, current = null, tailMesh = null, wantTail = false
     const later = []          // 模型还没来的时候先记着
@@ -98,10 +98,20 @@ export function makeCast(scene, bubbles) {
     }
     A.tick = (dt, focus, reach) => {
       if (!A.ready) return
-      const near = Math.abs(A.x - focus.x) + Math.abs(A.z - focus.z) < reach
-      A.root.visible = A.shown && near
+      // 第十轮：不再一闪就没了。要走的等你看不见了再走，来的从小长到大；远处的也多画一段
+      const far = Math.abs(A.x - focus.x) + Math.abs(A.z - focus.z), near = far < reach + (A.root.visible ? 12 : 0)
+      const want = near && (A.shown || (A.size > 0.5 && far < 30 && env.seen(A))) ? 1 : 0
+      A.size = env.seen(A) ? A.size + Math.sign(want - A.size) * Math.min(Math.abs(want - A.size), dt * 2.5) : want
+      A.root.visible = A.size > 0.01
       if (!A.root.visible) return
-      A.root.position.set(A.x, A.y, A.z)
+      A.root.scale.setScalar(BODY * A.scale * A.size)
+      // 走到墙里、桌子里就退回刚才站的地方；站在斜坡上按高的那一侧算，腿不插进土里
+      let y = A.y
+      if (env.world && A.roams && !A.lap && !A.guided) {
+        if (env.world.blocked(A.x, A.z)) { if (A.fx !== undefined) { A.x = A.fx; A.z = A.fz } } else { A.fx = A.x; A.fz = A.z }
+      }
+      if (env.world && !A.lap && !A.deep && Math.abs(A.y - env.world.ground(A.x, A.z, A.y + 0.3)) < 0.12) { const r = 0.1 * A.scale * (A.kid ? 1 : 1.4); let up = A.y; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const g = env.world.ground(A.x + a, A.z + b, A.y + 0.3); if (g - A.y < 0.25) up = Math.max(up, g) } y = A.y + (up - A.y) * 0.75 }
+      A.root.position.set(A.x, y, A.z)
       A.root.rotation.set(A.pitch, A.turn, 0, 'YXZ')
       if (tailMesh && tailMesh.visible) tailMesh.rotation.y = 0.05 * Math.sin(performance.now() / 700)
       mixer.update(dt)
@@ -122,7 +132,8 @@ export function makeCast(scene, bubbles) {
     actors.push(A)
     return A
   }
+  const env = { world: null, seen: () => true }     // main.js 填：脚下的世界、镜头看不看得见
   function update(dt, focus, reach) { for (const a of actors) a.tick(dt, focus, reach) }
-  return { group, hire, actors, update }
+  return { group, hire, actors, update, env }
 }
 export { turnGap }

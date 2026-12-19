@@ -12,7 +12,7 @@ import { islandY, mountainH } from './island.js'
 
 const TAU = Math.PI * 2
 
-function frogGeo() {
+export function frogGeo() {
   const K = new Kit(), c = 0x5aa83a, b = 0xe8f0b8
   K.put(G.ball, c, 0, 0.07, 0, 0.075, 0.055, 0.1, 0, -0.35); K.put(G.ball, b, 0, 0.055, 0.05, 0.055, 0.04, 0.05)
   K.put(G.ball, c, 0, 0.115, 0.075, 0.062, 0.042, 0.055)

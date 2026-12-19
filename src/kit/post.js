@@ -94,7 +94,7 @@ function finishShader(L) {
     uniform sampler2D frame, depthMap, glowNear, glowWide, clouds;
     uniform vec2 texel;
     uniform vec4 lens;          // 近平面、远平面、对焦距离、是否透视相机
-    uniform float shadeReach, blurSize, daylight, halfHeight, seconds, overcast;
+    uniform float shadeReach, blurSize, daylight, halfHeight, seconds, overcast, heat;
     uniform bool outdoors;
     uniform float gradeSat;     // 整体饱和度再乘一个数（四季调色用，默认 1）
     uniform vec3 gradeTint;     // 整体颜色再乘一个色（默认白）
@@ -109,16 +109,19 @@ function finishShader(L) {
     }
 
     // 1. 接触阴影：周围一圈像素里，比自己靠前一点的越多，自己越暗。
+    // 第十轮：一左一右成对地比，先扣掉平面自己的斜度。原来海面、湖面会整片把自己压暗，只有主角身边一圈没压，看着像一圈发亮的影子跟着他跑
     float contactShade(float here){
       float blocked = 0.0;
       vec2 arm = vec2(1.0, 0.0);
-      for (int k = 0; k < 12; k++) {
+      for (int k = 0; k < 8; k++) {
         arm = TURN * arm;
-        float there = eyeDistance(texture2D(depthMap, vUv + texel * arm * shadeReach * (0.16 + 0.095 * float(k))).x);
-        float gap = here - there;
-        blocked += smoothstep(${num(L.shadeGapFrom)}, ${num(L.shadeGapTo)}, gap) * (1.0 - smoothstep(${num(L.shadeFadeFrom)}, ${num(L.shadeFadeTo)}, gap));
+        vec2 reach = texel * arm * shadeReach * (0.16 + 0.15 * float(k));
+        float p = eyeDistance(texture2D(depthMap, vUv + reach).x), q = eyeDistance(texture2D(depthMap, vUv - reach).x);
+        float flat_ = lens.w > 0.5 ? 2.0 * p * q / (p + q) : 0.5 * (p + q);
+        float gap = min(2.0 * (here - flat_), max(here - p, here - q)), front = max(here - p, here - q);
+        blocked += smoothstep(${num(L.shadeGapFrom)}, ${num(L.shadeGapTo)}, gap) * (1.0 - smoothstep(${num(L.shadeFadeFrom)}, ${num(L.shadeFadeTo)}, front));
       }
-      return 1.0 - min(${num(L.shadeMax)}, ${num(L.shadeGain)} * blocked);
+      return 1.0 - min(${num(L.shadeMax)}, ${num(L.shadeGain)} * 1.5 * blocked);
     }
 
     // 2. 这个像素该模糊多少。
@@ -135,14 +138,18 @@ function finishShader(L) {
       return blurSize * max(byDepth, byEdge);
     }
 
-    vec3 discBlur(vec3 sharp, float amount){
-      vec3 total = sharp * 1.9;
+    // 第十轮：模糊背景时不把前面清楚的主角也抹进去，不然他跑起来身边拖着一圈影子
+    vec3 discBlur(vec3 sharp, float amount, float here){
+      vec3 total = sharp * 1.9; float heavy = 1.9;
       vec2 arm = vec2(1.0, 0.0);
       for (int k = 0; k < 12; k++) {
         arm = TURN * arm;
-        total += texture2D(frame, vUv + arm * texel * amount * (1.1 + 0.37 * float(k))).rgb;
+        vec2 spot = vUv + arm * texel * amount * (1.1 + 0.37 * float(k));
+        float keep = 1.0;
+        if (lens.w > 0.5) { float there = eyeDistance(texture2D(depthMap, spot).x); keep = smoothstep(0.86, 0.95, there / here); }
+        total += texture2D(frame, spot).rgb * keep; heavy += keep;
       }
-      return mix(sharp, total / 13.9, min(1.0, amount * ${num(L.blurMix)}));
+      return mix(sharp, total / heavy, min(1.0, amount * ${num(L.blurMix)}));
     }
 
     // 3. 上下左右各取半个多像素，和原图轻轻混一下。
@@ -184,13 +191,16 @@ function finishShader(L) {
     }
 
     void main(){
-      vec3 color = texture2D(frame, vUv).rgb;
       float stored = texture2D(depthMap, vUv).x;
       float here = eyeDistance(stored);
+      // 热浪（第十轮）：贴着地面的远处，热气往上飘，画面跟着一点点晃
+      vec2 seen = vUv;
+      if (heat > 0.01 && lens.w > 0.5) { float far = smoothstep(9.0, 34.0, here) * smoothstep(0.82, 0.5, vUv.y) * heat; seen += far * texel * 2.6 * vec2(sin(vUv.y * 190.0 - seconds * 5.2) + 0.6 * sin(vUv.y * 83.0 - seconds * 3.1 + vUv.x * 24.0), 0.0); }
+      vec3 color = texture2D(frame, seen).rgb;
       vec2 fromCentre = (vUv - 0.5) * vec2(1.0, 1.35);
       float shade = contactShade(here);
       float amount = blurAmount(here, fromCentre);
-      color = discBlur(color, amount);
+      color = discBlur(color, amount, here);
       color = softened(color, amount);
       color *= shade;
       if (outdoors && here < 86.0) color = skyLight(color, stored);
@@ -228,7 +238,7 @@ export function makeLens(renderer, defaultScene, defaultCamera, { soft = false, 
     glowNear: { value: glowNear.texture }, glowWide: { value: glowWide.texture }, clouds: { value: null },
     texel: { value: new T.Vector2() }, lens: { value: new T.Vector4() },
     shadeReach: { value: 1 }, blurSize: { value: 1 }, daylight: { value: 1 }, halfHeight: { value: 15 },
-    seconds: { value: 0 }, overcast: { value: 0 }, outdoors: { value: false }, clipToWorld: { value: new T.Matrix4() },
+    seconds: { value: 0 }, overcast: { value: 0 }, heat: { value: 0 }, outdoors: { value: false }, clipToWorld: { value: new T.Matrix4() },
     gradeSat: { value: 1 }, gradeTint: { value: new T.Vector3(1, 1, 1) },
   }
   const finishPass = material(u, finishShader(L))
@@ -259,6 +269,7 @@ export function makeLens(renderer, defaultScene, defaultCamera, { soft = false, 
     u.clouds.value = weather ? weather.clouds : null
     u.seconds.value = weather ? weather.seconds || 0 : 0
     u.overcast.value = weather ? weather.overcast || 0 : 0
+    u.heat.value = weather ? weather.heat || 0 : 0
     u.clipToWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse)
 
     renderer.setRenderTarget(frame)

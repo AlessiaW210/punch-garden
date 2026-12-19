@@ -77,7 +77,7 @@ export function makeUI(root) {
   function update(dt) { if (toastLeft > 0 && (toastLeft -= dt) <= 0) toastBox.classList.remove('open') }
 
   // 左下角的摇杆（触屏和鼠标都能用）：推到边上就是跑
-  const stick = { x: 0, y: 0 }, pad = el('stick'), knob = pad.firstElementChild
+  const stick = { x: 0, y: 0 }, pad = document.getElementById('stick'), knob = pad.firstElementChild
   let finger = null
   const moveKnob = e => {
     const r = pad.getBoundingClientRect(), R = r.width / 2

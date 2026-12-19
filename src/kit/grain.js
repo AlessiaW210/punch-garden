@@ -57,10 +57,10 @@ const FRAGMENT_BODY = `#include <color_fragment>
     float wide = mix(0.62, 0.24, clamp(along, 0.0, 1.0));
     // 第九轮：脚边的地板、台阶、桌面、木箱的顶不淡，不然跑过的地方会露出黑灰的底；只有真的挡在他身前、比他高的才淡
     float feet = grainSeeB.y - 0.4, tall = smoothstep(0.06, 0.2, grainAt.y - feet) * (1.0 - step(0.75, grainUp) * step(grainAt.y, feet + 0.3));
-    if (grainLive < -0.5) tall = 1.0;     // 树干整根一起淡，坡下的树根也不留成木桩
     float clearing = step(-0.2, along) * smoothstep(0.97, 0.84, along) * smoothstep(wide, wide * 0.7, off) * tall;
     // 猴子、动物和花不淡出半截身子（淡了一半像鬼影），只有贴到镜头上了才让开
-    if (grainLive > 0.5) clearing = smoothstep(0.75, 0.45, length(grainAt - grainSeeA.xyz));
+    // 第十轮：船、房子、小摊、树干也不再变透明，镜头自己绕开它们（player.js）；只有树叶还会让出一条缝
+    if (abs(grainLive) > 0.5) clearing = smoothstep(0.42, 0.24, length(grainAt - grainSeeA.xyz));
     float net = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     if (clearing > 0.02 + net * 0.97) discard;
   }
@@ -122,7 +122,7 @@ export function makeGrain(seed) {
       shader.uniforms.grainGain = gain
       shader.uniforms.grainSnow = snow
       shader.uniforms.grainLeaf = { value: kind === 'leaf' || kind === 'live' ? 1 : 0 }
-      shader.uniforms.grainLive = { value: kind === 'live' ? 1 : kind === 'bark' ? -1 : 0 }
+      shader.uniforms.grainLive = { value: kind === 'leaf' || kind === 'grass' ? 0 : 1 }
       shader.uniforms.grainLand = { value: kind === 'grass' ? 1 : 0 }
       shader.uniforms.grainSeeA = seeA
       shader.uniforms.grainWet = wet
