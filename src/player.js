@@ -111,7 +111,18 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
     if (moved < 6 && !me.act) { go = groundAt(e.clientX, e.clientY); if (go && !me.swim) go.ways = world.route(me.x, me.z, go.x, go.z) }
   })
   dom.addEventListener('pointercancel', e => fingers.delete(e.pointerId))
-  dom.addEventListener('wheel', e => { if (me.on) { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)) } }, { passive: false })
+  // 第十五轮：苹果触控板两指滑动是转镜头（左右转头、上下抬头低头），捏合是拉远拉近；鼠标滚轮还是拉远拉近
+  const pad2 = e => e.deltaMode === 0 && (e.deltaX !== 0 || (e.wheelDeltaY !== undefined && e.wheelDeltaY !== 0 && e.wheelDeltaY === -3 * e.deltaY))
+  dom.addEventListener('wheel', e => {
+    if (!me.on) return
+    e.preventDefault()
+    if (e.ctrlKey) return zoom(Math.exp(e.deltaY * 0.01))
+    if (pad2(e)) { cam.yaw -= e.deltaX * 0.004; cam.pitch = Math.min(1.5, Math.max(-1.5, cam.pitch + e.deltaY * 0.0035)); cam.touched = 4; freed = cam.pitch < 0; return }
+    zoom(Math.exp(e.deltaY * 0.0012))
+  }, { passive: false })
+  let g0 = 1
+  addEventListener('gesturestart', e => { if (me.on) { e.preventDefault(); g0 = 1 } })
+  addEventListener('gesturechange', e => { if (!me.on) return; e.preventDefault(); zoom(g0 / e.scale); g0 = e.scale })
   const zoom = k => { cam.dist = Math.min(14, Math.max(1.1, cam.dist * k)); if (me.shot) me.shot.dist = cam.dist }
 
   const ray = new T.Raycaster()

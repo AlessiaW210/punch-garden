@@ -17,6 +17,29 @@ export function makeMapView({ camera, controls, stick, ground, playing, dist, on
   out.setMode('move')
   modeB.addEventListener('click', () => out.setMode(out.mode === 'move' ? 'turn' : 'move'))
   controls.addEventListener('start', () => onTouch())
+  // 第十五轮：苹果触控板。两根手指滑动是挪地图（像看地图那样），捏合是放大缩小；鼠标滚轮还是放大缩小。
+  //   按住 Shift 两指滑动是转动和俯仰。分辨触控板和滚轮：触控板的 wheelDeltaY 正好是 deltaY 的 -3 倍，滚轮是 120 的整数倍
+  const pad2 = e => e.deltaMode === 0 && (e.deltaX !== 0 || (e.wheelDeltaY !== undefined && e.wheelDeltaY !== 0 && e.wheelDeltaY === -3 * e.deltaY))
+  controls.domElement.addEventListener('wheel', e => {
+    if (playing() || e.ctrlKey || !pad2(e)) return
+    e.preventDefault(); e.stopImmediatePropagation(); onTouch()
+    if (e.shiftKey) {
+      // 转（左右）和俯仰（上下）
+      v.copy(camera.position).sub(controls.target)
+      const len = v.length(), polar = Math.acos(Math.max(-1, Math.min(1, v.y / len))), az = Math.atan2(v.x, v.z) - (e.deltaX || 0) * 0.004
+      const p = Math.max(controls.minPolarAngle, Math.min(controls.maxPolarAngle, polar + e.deltaY * 0.003))
+      v.set(Math.sin(p) * Math.sin(az), Math.cos(p), Math.sin(p) * Math.cos(az)).multiplyScalar(len); camera.position.copy(controls.target).add(v); camera.lookAt(controls.target)
+      return
+    }
+    const per = (camera.top - camera.bottom) / camera.zoom / innerHeight
+    camera.getWorldDirection(f); f.y = 0; f.normalize(); r.set(-f.z, 0, f.x)
+    v.copy(f).multiplyScalar(-e.deltaY * per).addScaledVector(r, e.deltaX * per)
+    controls.target.add(v); camera.position.add(v)
+  }, { passive: false, capture: true })
+  // Safari 的捏合手势
+  let g0 = 1
+  addEventListener('gesturestart', e => { if (!playing()) { e.preventDefault(); g0 = 1 } })
+  addEventListener('gesturechange', e => { if (playing()) return; e.preventDefault(); camera.zoom = Math.max(controls.minZoom, Math.min(controls.maxZoom, camera.zoom * e.scale / g0)); g0 = e.scale; camera.updateProjectionMatrix(); onTouch() })
 
   // 键盘和按住不放的按钮
   const keys = new Set(), hold = new Set(), NAV = ['w', 'a', 's', 'd', 'q', 'e', 'r', 'f', '=', '+', '-', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']

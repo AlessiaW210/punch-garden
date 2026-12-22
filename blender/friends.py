@@ -232,7 +232,7 @@ def cycle(fn, length=48, step=4):
 # ---------------------------------------------------------------------------
 
 P_FUR = lin('8b7e71'); P_DARK = lin('6a5f55'); P_LIGHT = lin('a8998a'); P_SKIN = lin('c7aaa0')
-P_FACE = lin('f0b4aa'); P_FACE_RIM = lin('cf9c94'); P_EAR = lin('e9a79d'); P_EYE = lin('17110f'); P_SHINE = lin('ffffff')
+P_FACE = lin('f0b4aa'); P_FACE_RIM = lin('cf9c94'); P_EAR = lin('dca094'); P_EYE = lin('22150f'); P_SHINE = lin('ffffff')
 P_NOSE = lin('c07c76')
 
 
@@ -261,8 +261,8 @@ def _build_punch(S, hf, name):
         ((0, 0, 0.36), 0.15, 0.13),     # 0 腰
         ((0, -0.01, 0.52), 0.165, 0.14),  # 1 胸
         ((0, 0, 0.67), 0.085),           # 2 脖子
-        ((0, -0.01, 0.84), 0.2),         # 3 头
-        ((0, 0, 0.98), 0.1),             # 4 头顶
+        ((0, -0.01, 0.84), 0.16),        # 3 头（第十五轮：缩小藏在单独做的头球里）
+        ((0, 0, 0.93), 0.07),            # 4 头顶
         ((0.12, 0, 0.62), 0.06),         # 5 左肩
         ((0.19, -0.03, 0.47), 0.05),     # 6 左肘
         ((0.2, -0.07, 0.33), 0.043),     # 7 左手
@@ -290,41 +290,83 @@ def _build_punch(S, hf, name):
     hands = [Vector(pts[i][0]) for i in (7, 10, 14, 18)]
     B = lambda n, at, sc, c, **kw: blob(n, hs(at), tuple(x * S * hf for x in sc), c, **kw)
 
+    # 第十五轮：脸重做。以前是在灰色的头上另外贴一块往外凸的粉色大圆盘，像戴了面具，加上口鼻凸出来，看着像小猪。
+    #   照片里 Punch 的脸是平平地陷在一圈毛里的，比头小很多：所以直接把头前面的毛压平成一张脸，脸的颜色画进头上，
+    #   眼睛陷在两个浅窝里，上面有一点眼皮；口鼻只往前一点点；耳朵小一点、低一点，长在眼睛两侧。
+    #   下面 q 是「头的坐标」：以头心为原点、按头的大小缩放过的位置
+    def headq(co):
+        return (Vector(co) / S - HEAD_C) / hf
+    def faceplane(q):
+        return -0.168 + 1.3 * q.x * q.x + 0.9 * (q.z + 0.01) ** 2
+    def facemask(q):
+        rx = 0.118 + 0.1 * max(0.0, q.z)                 # 上宽下窄，有一点心形
+        d = (q.x / rx) ** 2 + ((q.z + 0.012) / 0.118) ** 2
+        return smooth(1.05, 0.75, d) * smooth(-0.04, -0.1, q.y)
+    EYES = [(0.044, 0.018), (-0.044, 0.018)]
+    # 头单独用一个细一些的球（身体的网格在头上太粗，整张脸只有二十几个顶点，压不平也画不细）。
+    #   身体那一串点里的头缩小藏在里面
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1, location=(0, 0, 0))
+    head = bpy.context.active_object
+    head.name = 'head'
+    from mathutils import noise
+    for v in head.data.vertices:
+        n0 = v.co.normalized()
+        q = Vector((n0.x * 0.2, n0.y * 0.19, n0.z * 0.19))
+        w = facemask(q)
+        q += n0 * 0.007 * (noise.noise(n0 * 9.0) * 0.8 + noise.noise(n0 * 23.0) * 0.4) * (1 - w)   # 毛蓬蓬的起伏，脸上没有
+        yf = faceplane(q)
+        for ex, ez in EYES:
+            yf += 0.011 * math.exp(-((q.x - ex) ** 2 + (q.z - ez) ** 2) / 0.028 ** 2)   # 眼窝
+        if q.y < yf:
+            q.y += (yf - q.y) * w
+        v.co = (HEAD_C + q * hf) * S
+    head.data.update()
+    bpy.ops.object.shade_smooth()
     def col(co, n):
         z = co.z / S
         c = mixc(P_FUR, P_LIGHT, smooth(0.1, -0.6, n.y) * smooth(0.65, 0.4, z) * smooth(0.35, 0.5, z))  # 胸口浅
-        c = mixc(c, P_DARK, smooth(0.9, 1.0, z) * 0.8 + smooth(0.2, 0.8, n.y) * 0.25)                      # 头顶和背深
+        c = mixc(c, P_DARK, smooth(0.93, 1.0, z) * 0.35 + smooth(0.2, 0.8, n.y) * 0.25)                    # 头顶和背略深
+        q = headq(co)
+        rim = facemask(q * 0.82) * (1 - facemask(q))
+        c = mixc(c, P_LIGHT, rim * 0.8)                                                                        # 脸外一圈浅色的毛
+        f = facemask(q)
+        if f > 0:
+            skin = mixc(P_FACE, P_FACE_RIM, smooth(-0.03, 0.03, q.z) * 0.7)                                    # 眼睛那一带深一点
+            for ex, ez in EYES:
+                skin = mixc(skin, P_FACE_RIM, 0.6 * math.exp(-((q.x - ex) ** 2 + (q.z - ez) ** 2) / 0.034 ** 2))
+            c = mixc(c, skin, smooth(0.25, 0.6, f))
         d = min((co - h).length for h in hands) / S
         c = mixc(c, P_SKIN, smooth(0.07, 0.03, d))                                                             # 手脚
-        k = 0.9 + 0.2 * hash3(co * 40 / S)
+        k = 0.92 + 0.16 * hash3(co * 40 / S) * (1 - f)
         return [x * k for x in c]
     paint(body, col)
+    paint(head, col)
 
+    def at(qx, qy, qz):
+        return (HEAD_C.x + qx, HEAD_C.y + qy, HEAD_C.z + qz)
     extras = [
-        B('face', (0, -0.15, 0.83), (0.14, 0.065, 0.14), P_FACE_RIM),
-        # 第十四轮：脸改成日本猕猴的样子。原来口鼻是一个往前凸的圆球，正面两个大鼻孔，像小猪。
-        #   现在：脸平一点；眼睛上面一道软软的眉骨（宝宝的眉骨不高，压低了会像在生气），眼睛大、靠近一点；鼻子是一道小小的鼻梁，两个很小的鼻孔挨在一起、朝下；
-        #   口鼻短而扁，在鼻子下面；下面一道浅浅的嘴线
-        B('face2', (0, -0.172, 0.82), (0.115, 0.04, 0.115), P_FACE),
-        B('brow', (0, -0.168, 0.9), (0.1, 0.03, 0.018), P_FACE),
-        B('bridge', (0, -0.198, 0.832), (0.02, 0.016, 0.03), P_FACE),
-        B('muzzle', (0, -0.196, 0.786), (0.062, 0.03, 0.036), P_FACE),
-        B('nose.L', (0.0075, -0.219, 0.81), (0.0055, 0.004, 0.0035), P_NOSE, detail=1),
-        B('nose.R', (-0.0075, -0.219, 0.81), (0.0055, 0.004, 0.0035), P_NOSE, detail=1),
-        B('eye.L', (0.047, -0.19, 0.855), (0.033, 0.028, 0.035), P_EYE),
-        B('eye.R', (-0.047, -0.19, 0.855), (0.033, 0.028, 0.035), P_EYE),
-        B('shine.L', (0.057, -0.216, 0.869), (0.008, 0.005, 0.008), P_SHINE, detail=1),
-        B('shine.R', (-0.037, -0.216, 0.869), (0.008, 0.005, 0.008), P_SHINE, detail=1),
-        B('ear.L', (0.185, -0.02, 0.865), (0.022, 0.05, 0.06), P_EAR, rot=(0, 0, 0.3)),
-        B('ear.R', (-0.185, -0.02, 0.865), (0.022, 0.05, 0.06), P_EAR, rot=(0, 0, -0.3)),
+        head,
+        B('eye.L', at(0.044, -0.150, 0.018), (0.028, 0.02, 0.027), P_EYE),
+        B('eye.R', at(-0.044, -0.150, 0.018), (0.028, 0.02, 0.027), P_EYE),
+        B('shine.L', at(0.052, -0.168, 0.028), (0.007, 0.004, 0.007), P_SHINE, detail=1),
+        B('shine.R', at(-0.036, -0.168, 0.028), (0.007, 0.004, 0.007), P_SHINE, detail=1),
+        B('bridge', at(0, -0.163, -0.014), (0.011, 0.006, 0.024), P_FACE),
+        # 口鼻：宽一点、扁一点，只往前一点点，和脸连成一片；鼻孔是两道斜斜的小缝，挨得很近
+        B('muzzle', at(0, -0.163, -0.05), (0.056, 0.022, 0.04), P_FACE),
+        B('nose.L', at(0.0055, -0.183, -0.03), (0.0045, 0.0025, 0.0028), P_NOSE, rot=(0, 0.5, 0), detail=1),
+        B('nose.R', at(-0.0055, -0.183, -0.03), (0.0045, 0.0025, 0.0028), P_NOSE, rot=(0, -0.5, 0), detail=1),
+        B('ear.L', (0.196, 0.0, 0.85), (0.014, 0.04, 0.048), P_EAR, rot=(0, 0, 0.5)),
+        B('ear.R', (-0.196, 0.0, 0.85), (0.014, 0.04, 0.048), P_EAR, rot=(0, 0, -0.5)),
+        B('earin.L', (0.2, -0.012, 0.848), (0.008, 0.026, 0.032), P_FACE_RIM, rot=(0, 0, 0.5)),
+        B('earin.R', (-0.2, -0.012, 0.848), (0.008, 0.026, 0.032), P_FACE_RIM, rot=(0, 0, -0.5)),
     ]
-    # 头顶中间分开的一撮毛：两片往两边倒的毛团
-    for i in range(9):
-        a = (i / 8 - 0.5) * 1.6
-        x, y = math.sin(a) * 0.07, -0.03 + abs(math.sin(a)) * 0.03
-        extras.append(spike('tuft%d' % i, hs((x, y, 0.985)), tuple(v * S * hf for v in (math.sin(a) * 0.05, 0.01, 0.075 - abs(a) * 0.012)), 0.028 * S * hf, P_DARK))
-    # 嘴：口鼻下沿一道浅浅的弧线（第十四轮）
-    extras.append(tube('mouth', [hs(p) for p in [(-0.03, -0.214, 0.774), (-0.012, -0.224, 0.769), (0.012, -0.224, 0.769), (0.03, -0.214, 0.774)]], 0.0028 * S * hf, P_NOSE))
+    # 头顶一小撮软毛，往后梳，和身上同色（以前是一排黑色的尖刺）
+    for i in range(7):
+        a = (i / 6 - 0.5) * 1.3
+        x = math.sin(a) * 0.05
+        extras.append(spike('tuft%d' % i, hs((x, 0.0, 1.015)), tuple(v * S * hf for v in (math.sin(a) * 0.02, 0.035, 0.03 - abs(a) * 0.008)), 0.022 * S * hf, P_FUR))
+    # 嘴：口鼻下沿一道浅浅的、两头微微往上的弧线
+    extras.append(tube('mouth', [hs(p) for p in [at(-0.026, -0.181, -0.066), at(-0.01, -0.186, -0.071), at(0.01, -0.186, -0.071), at(0.026, -0.181, -0.066)]], 0.0024 * S * hf, P_NOSE))
 
     bones = [
         ('root', (0, 0, 0), (0, 0, 0.1), None),
