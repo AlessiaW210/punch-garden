@@ -36,8 +36,11 @@ function texture(text, { sub = false, main = false } = {}) {
   }
   g.textAlign = 'center'; g.textBaseline = 'middle'
   g.font = `${sub ? 400 : 500} ${font}px ${FONT}`
-  g.fillStyle = sub ? '#8a6a46' : '#5e4026'
+  // 第十二轮：字底下一层淡淡的影子，远处小牌子的字也清楚
+  g.shadowColor = 'rgba(60, 36, 14, 0.45)'; g.shadowBlur = 2.5 * k; g.shadowOffsetY = 0.6 * k
+  g.fillStyle = sub ? '#7a5a36' : '#4e3018'
   g.fillText(text, W / 2, y0 + h / 2 + 1 * k)
+  g.shadowColor = 'transparent'
   const tex = new T.CanvasTexture(c)
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4
@@ -66,25 +69,38 @@ export function makeLabels() {
   // 正交相机下，精灵的大小是世界单位；除以缩放，屏幕上就一样大
   const eye = new T.Vector3()
   // view 是第三人称的透视相机：牌子只在附近出来，小小的，远近一样大；近的地方名字才显
-  function update(zoom, night = 0, view = null) {
+  // 第十二轮：分层次。镜头正对着的那块牌子（target 附近最近的一块）大一号、一直清楚，拉得再近也不淡掉；
+  //   离得越远的牌子越小、越淡，拉近了的时候远处的先收起来，不挤在一起
+  const shownNow = l => !((l.night && night0 < 0.5) || (l.group && off.has(l.group)))
+  let night0 = 0
+  function update(zoom, night = 0, view = null, target = null) {
+    night0 = night
+    let focus = null, best = 1e9
+    const at = view ? view.position : target
+    if (at) {
+      const R = view ? 12 : Math.max(5, 9 / zoom)
+      for (const l of list) { if (l.group === 'mansions' || !shownNow(l)) continue; const d = Math.hypot(l.s.position.x - at.x, l.s.position.z - at.z); if (d < R && d < best) { best = d; focus = l } }
+    }
     for (const l of list) {
+      const me = l === focus
       if (view) {
         const d = eye.copy(l.s.position).sub(view.position).length(), far = l.group === 'mansions' ? 150 : l.size > 1 ? 34 : l.size > 0.8 ? 60 : 9
         const hide = (l.night && night < 0.5) || (l.group && off.has(l.group))
-        const f = hide ? 0 : 0.9 * Math.min(1, Math.max(0, (far - d) / (far * 0.3))) * Math.min(1, Math.max(0, (d - 2.2) / 1.5)), k = d * (l.group === 'mansions' ? 0.027 * l.size / 0.8 : 0.034)
+        const f = hide ? 0 : (me ? 1 : 0.9) * Math.min(1, Math.max(0, (far - d) / (far * 0.3))) * Math.min(1, Math.max(0, (d - 2.2) / 1.5)), k = d * (l.group === 'mansions' ? 0.03 * l.size / 0.8 : me ? 0.05 : 0.034 * (1 - 0.3 * Math.min(1, d / far)))
         l.s.scale.set(k * l.aspect, k, 1); l.s.material.opacity = f; l.s.visible = f > 0.02
         if (l.subS) l.subS.visible = false
         continue
       }
-      const h = l.size / zoom
+      const rel = target ? Math.min(1, Math.hypot(l.s.position.x - target.x, l.s.position.z - target.z) / (22 / zoom)) : 0
+      const h = Math.max(0.78, l.size) / zoom * (me ? 1.45 : l.group === 'mansions' ? 1.25 : 1.1 - 0.35 * rel)
       l.s.scale.set(h * l.aspect, h, 1)
-      let fade = Math.min(1, Math.max(0, (zoom - l.near) / (l.near * 0.6))) * Math.min(1, Math.max(0, (l.far - zoom) / 1.5))
+      let fade = me ? 1 : Math.min(1, Math.max(0, (zoom - l.near) / (l.near * 0.6))) * ( Math.min(1, Math.max(0, (l.far - zoom) / 1.5)) * (1 - 0.4 * rel))
       if (l.night) fade *= Math.min(1, Math.max(0, (night - 0.4) / 0.3))
       if (l.group && off.has(l.group)) fade = 0
       l.s.material.opacity = fade
       l.s.visible = fade > 0.02
       if (l.subS) {
-        const f2 = fade * Math.min(1, Math.max(0, (zoom - l.subNear) / (l.subNear * 0.4)))
+        const f2 = fade * Math.min(1, Math.max(0, (zoom - l.subNear) / (l.subNear * 0.4))) * (me || !target ? 1 : 1 - rel)
         l.subS.scale.set(h * 0.62 * l.subAspect, h * 0.62, 1)
         l.subS.material.opacity = f2
         l.subS.visible = f2 > 0.02

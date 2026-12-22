@@ -43,6 +43,26 @@ const VERTEX_BODY = `#include <begin_vertex>
     transformed.y *= 1.0 - 0.78 * press;
     transformed.xz *= 1.0 + 0.5 * press;
   #endif
+  #if defined(USE_BEND) && defined(USE_INSTANCING)
+    // 第十二轮：庄稼、香蒲、灌木、高草这些一棵一棵摆的植物，主角和小伙伴走过时枝叶往两边分开，不从中间穿过去
+    {
+      mat4 bendM = modelMatrix * instanceMatrix;
+      vec3 bendBase = (bendM * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      vec3 bendW = (bendM * vec4(transformed, 1.0)).xyz;
+      float bendUp = bendW.y - bendBase.y;
+      float bendH = clamp(bendUp / 0.3, 0.0, 1.0) * smoothstep(1.7, 1.1, bendUp);
+      vec3 bendPush = vec3(0.0);
+      for (int i = 0; i < 4; i++) {
+        vec4 P = i == 0 ? grainMe : grainPals[i - 1];
+        vec2 d = bendW.xz - P.xz; float r = length(d);
+        float k = P.w * step(abs(bendBase.y - P.y), 0.9) * bendH * smoothstep(0.62, 0.3, r);
+        vec2 dir = r > 0.001 ? d / r : vec2(1.0, 0.0);
+        bendPush.xz += dir * k * (0.48 - min(r, 0.48));
+        bendPush.y -= k * 0.35 * bendUp;
+      }
+      transformed += inverse(mat3(bendM)) * bendPush;
+    }
+  #endif
   grainAt = (modelMatrix * grainP).xyz;
   grainUp = (mat3(modelMatrix) * grainN).y;`
 const FRAGMENT_HEAD = 'varying vec3 grainAt;\nvarying float grainUp;\nuniform sampler2D grainMap;\nuniform float grainGain, grainSnow, grainLeaf, grainLand, grainLive;\nuniform vec4 grainSeeA, grainSeeB;\nuniform float grainWet;\nuniform vec3 grainSky;\nfloat grainPool = 0.0;\n'
@@ -117,7 +137,7 @@ export function makeGrain(seed) {
     material.userData.grained = true; material.userData.grainKind = kind
     const gain = { value: GRAIN[kind === 'live' ? 'leaf' : kind] ?? GRAIN.walls }
     const before = material.onBeforeCompile
-    material.customProgramCacheKey = () => 'grain-' + kind + (material.defines?.USE_TUFT ? 'tuft' : '')
+    material.customProgramCacheKey = () => 'grain-' + kind + (material.defines?.USE_TUFT ? 'tuft' : '') + (material.defines?.USE_BEND ? 'bend' : '')
     material.onBeforeCompile = function (shader, renderer) {
       before.call(this, shader, renderer)
       shader.uniforms.grainMap = grainMap

@@ -153,7 +153,10 @@ const punch = friends.group
 
 // 名字牌：八块地方、各家各户和十四座山
 const labels = makeLabels()
-scene.add(labels.group)
+// 第十二轮：名字牌不进景深和调色，画完整幅画以后再单独叠上去，放大了也是清清楚楚的字
+const labelScene = new T.Scene()
+labelScene.add(labels.group)
+const overlay = cam => { const a = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.clearDepth(); renderer.render(labelScene, cam); renderer.autoClear = a }
 
 // 八块地方：各有各的样子
 const houses = makePlaces(grain, labels)
@@ -259,6 +262,21 @@ const shelter = makeShelter({ scene, world, treeSpots, cast, herd, gear, dry: [.
   const skip = new Set([island.group, windmill.group, lotus.boat.mesh, ...waters.boatMeshes, ...magic.leaves.map(l => l.group), ...houses.swings]), airy = []
   const walk = o => { if (skip.has(o)) return; if (o.isMesh && !o.isInstancedMesh && o.material.userData && o.material.userData.grainKind === 'walls') airy.push(o); o.children.forEach(walk) }
   walk(scene); world.addAir(airy); world.addAir(hedge)
+  // 第十二轮：没在树表里登记的树（樱花林、山上的几棵）树干也挡路；滑长滑梯的管子贴着地面绕，也挡路（滑梯口和滑梯出口各留一小段，能走上去，滑下来也能走开）
+  const m4 = new T.Matrix4(), tp = new T.Vector3(), tq = new T.Quaternion(), ts = new T.Vector3()
+  const shown = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true }
+  scene.traverse(o => {
+    if (!o.isInstancedMesh || !o.material || !o.material.userData || o.material.userData.grainKind !== 'bark') return
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m4); m4.premultiply(o.matrixWorld); m4.decompose(tp, tq, ts)
+      if (Math.abs(tp.x) > 125 || Math.abs(tp.z) > 125 || world.blocked(tp.x, tp.z)) continue
+      world.addCircle({ x: tp.x, z: tp.z, r: Math.min(0.4, 0.2 * ts.x), on: () => shown(o) })
+    }
+  })
+  // 一棵一棵摆的植物（庄稼、香蒲、灌木、高草、矮树的下层叶子）：走过时往两边分开（着色器在 kit/grain.js 的 USE_BEND）
+  const bent = new Set()
+  scene.traverse(o => { const M = o.material; if (o.isInstancedMesh && M && !Array.isArray(M) && M.userData && M.userData.grainKind === 'leaf' && !bent.has(M)) { bent.add(M); M.defines = { ...(M.defines || {}), USE_BEND: '' }; M.needsUpdate = true } })
+  for (const sl of mountains.slides) for (let t = 0.07; t <= 0.92; t += 0.015) { const c = sl.curve.getPointAt(t); world.addCircle({ x: c.x, z: c.z, r: 0.3 }) }
 }
 const barn = country.stand(world)
 const smalls = [...herd.small, ...monkeys.spots]
@@ -355,7 +373,7 @@ function applyLight() {
   skydome.update(me.on && !me.diving, player.camera, L, dir, season, clock.hour, cast0, seconds)
   if (clock.season !== season) setSeason(clock.season)
 }
-let sky = null, flight = null, tour = null, following = false, seconds = 0, wasUnder = false
+let sky = null, flight = null, tour = null, following = false, seconds = 0, wasUnder = false, picked = null, pickedAt = null, marked = ''
 applyLight()
 sky = makeSkyAndHoly(scene, island.orbs, treeBase)
 
@@ -419,7 +437,7 @@ function step(dt) {
   waters.update(dt, night, lightAt(clock.hour).sky, 0.22 * weather.overcast + 0.3 * weather.pour * (1 - 0.6 * night) + 0.36 * night)
   country.update(dt, night)
   monkeys.update(dt, controls.target, me.on ? 45 : 40 / camera.zoom + 20)
-  labels.update(camera.zoom, night, me.on ? player.camera : null)
+  labels.update(camera.zoom, night, me.on ? player.camera : null, controls.target)
   flora.setNight(night); trees.setNight(night)
   magic.update(dt, night)
   door.update(night)
@@ -471,6 +489,7 @@ function step(dt) {
   }
   findPunch(dt)
   clockLabel.textContent = `${SEASONS[season].name} · ${clock.label()}`
+  markButtons()
   if (document.activeElement !== hourInput) hourInput.value = clock.hour
 }
 function draw() {
@@ -480,6 +499,7 @@ function draw() {
     // 第三人称：虚化收得很轻，远景看得清
     player.camera.top = 5
     lens({ camera: player.camera, night, blur: 0.3, weather: me.diving ? null : { clouds, seconds, overcast: weather.overcast, heat: weather.heat }, grade: { sat: M0.sat * (1 - 0.12 * weather.overcast), tint: M0.tint } })
+    overlay(player.camera)
     return
   }
   const top = camera.top
@@ -487,6 +507,7 @@ function draw() {
   const M = M0
   lens({ night, weather: { clouds, seconds, overcast: weather.overcast }, grade: { sat: M.sat * (1 - 0.12 * weather.overcast), tint: M.tint } })
   camera.top = top
+  overlay(camera)
 }
 
 // ---------- 自己带 Punch 走 ----------
@@ -531,7 +552,7 @@ document.getElementById('leave-play').addEventListener('click', () => me.leave()
 document.getElementById('peek').addEventListener('click', () => document.body.classList.toggle('peek'))
 for (const [id, f] of [['spot', () => me.spot()], ['no', me.sayNo], ['temper', me.temper], ['fight', () => me.onPlayFight()], ['oran', me.switchOran], ['sit', me.sitDown], ['pace', () => me.setPace(!me.running)]]) document.getElementById('do-' + id).addEventListener('click', () => f())
 // 跳的按钮：按下就跳，按住跳得高，轻点一下是小跳（第十一轮）
-{ const jb = document.getElementById('do-jump'); jb.addEventListener('pointerdown', e => { e.preventDefault(); jb.setPointerCapture(e.pointerId); me.jump() }); for (const k of ['pointerup', 'pointercancel']) jb.addEventListener(k, () => me.jumpUp()) }
+{ const jb = document.getElementById('do-jump'); jb.addEventListener('pointerdown', e => { e.preventDefault(); try { jb.setPointerCapture(e.pointerId) } catch {} me.jump() }); for (const k of ['pointerup', 'pointercancel']) jb.addEventListener(k, () => me.jumpUp()) }
 const tripList = document.getElementById('trips')
 for (const [name, end, only] of acts.trips) {
   const b = document.createElement('button')
@@ -557,7 +578,7 @@ renderer.setAnimationLoop(now => {
   draw()
 })
 // 测试用：预览窗格隐藏时直接推进和出图
-window.__garden = { sound, shelter, wetland, beach, barn, grain, weather, skyClouds, birds, butterflies, gear, reef, renderer, meadows, herd, autumn, snacks, lotus, shrubs, labels, GROVE, island, player, me, acts, ui, world, stages, cast, bubbles, scene, goTo, friends, troop, houses, setFollow, step, draw, clock, camera, controls, magic, choose: id => choose(id) }
+window.__garden = { mountains, sound, shelter, wetland, beach, barn, grain, weather, skyClouds, birds, butterflies, gear, reef, renderer, meadows, herd, autumn, snacks, lotus, shrubs, labels, GROVE, island, player, me, acts, ui, world, stages, cast, bubbles, scene, goTo, friends, troop, houses, setFollow, step, draw, clock, camera, controls, magic, choose: id => choose(id) }
 
 // 界面：钟点滑块、快慢、四季
 hourInput.addEventListener('input', () => { clock.setHour(Number(hourInput.value)); applyLight() })
@@ -569,8 +590,11 @@ document.querySelectorAll('[data-season]').forEach(b => b.addEventListener('clic
   clock.jumpToSeason(b.dataset.season); applyLight()
 }))
 const spin = document.getElementById('spin')
-const spinTo = on => { controls.autoRotate = on; spin.classList.toggle('on', on); spin.textContent = on ? '自己慢慢转' : '停着' }
+const spinStop = document.getElementById('spin-stop')
+const spinTo = on => { controls.autoRotate = on; spin.classList.toggle('on', on); spin.textContent = on ? '自己慢慢转' : '停着'; spinStop.textContent = on ? '⏸' : '▶'; spinStop.setAttribute('aria-label', on ? '停止转动' : '自己慢慢转'); spinStop.title = on ? '停止转动' : '自己慢慢转' }
 spin.addEventListener('click', () => spinTo(!controls.autoRotate))
+// 第十二轮：右上角转动按钮旁边的停止键：转着就停下，停着就接着慢慢转
+spinStop.addEventListener('click', () => { spinTo(!controls.autoRotate); mapView.stopTurn() })
 const pb = document.getElementById('punch')
 pb.addEventListener('click', () => { punch.visible = !punch.visible; pb.classList.toggle('on', punch.visible) })
 
@@ -635,13 +659,32 @@ function fly(dt) {
   controls.target.copy(next)
   camera.zoom = flight.zoom0 + (flight.zoom1 - flight.zoom0) * k
   camera.updateProjectionMatrix()
+  if (flight.polar !== undefined) {
+    // 看星图：慢慢转到差不多正上方往下看，整片星空摊开成一张圆圆的星图
+    const v = camera.position.clone().sub(controls.target), len = v.length(), az = Math.atan2(v.x, v.z)
+    flight.p0 ??= Math.acos(v.y / len)
+    const p = flight.p0 + (flight.polar - flight.p0) * k
+    camera.position.copy(controls.target).add(v.set(Math.sin(p) * Math.sin(az), Math.cos(p), Math.sin(p) * Math.cos(az)).multiplyScalar(len))
+  }
   if (flight.t >= 1) flight = null
+}
+// 第十二轮：点了哪个按钮就亮哪个（绿色）：现在的季节、正飞去或正看着的地方、正在放的三层推进
+function markButtons() {
+  // 地点按钮：镜头离开那块地方（拖走、走远）才熄掉；只是转一转、俯视、放大缩小还亮着
+  if (picked && pickedAt && !flight && Math.hypot(controls.target.x - pickedAt.x, controls.target.z - pickedAt.z) > (picked === 'all' ? 30 : 8)) picked = null
+  const key = season + '|' + picked + '|' + !!tour
+  if (key === marked) return
+  marked = key
+  document.querySelectorAll('[data-season]').forEach(b => b.classList.toggle('on', b.dataset.season === season))
+  document.querySelectorAll('[data-place]').forEach(b => b.classList.toggle('on', b.dataset.place === picked))
+  document.getElementById('tour').classList.toggle('on', !!tour)
 }
 const placeList = document.getElementById('places')
 for (const [id, name] of [['tree', '香蕉神树'], ['all', '看全岛'], ...PLACES.map(p => [p.id, p.name])]) {
   const b = document.createElement('button')
   b.textContent = name
-  b.addEventListener('click', () => goTo(id))
+  b.dataset.place = id
+  b.addEventListener('click', () => { goTo(id); picked = id; pickedAt = flight ? flight.to.clone() : controls.target.clone() })
   placeList.appendChild(b)
 }
 
@@ -649,6 +692,7 @@ for (const [id, name] of [['tree', '香蕉神树'], ['all', '看全岛'], ...PLA
 const followBtn = document.getElementById('follow')
 function setFollow(on) {
   following = on
+  if (on) picked = null
   followBtn.classList.toggle('on', on)
   if (on) { flight = null; camera.zoom = Math.max(camera.zoom, 4); camera.updateProjectionMatrix() }
 }
@@ -676,7 +720,7 @@ function startTour() {
   setFollow(false); flight = null
   clock.setHour(17.4); clock.speed = 0
   controls.autoRotate = false
-  tour = { t: 0 }
+  tour = { t: 0 }; picked = null
 }
 function runTour(dt) {
   if (!tour) return
@@ -700,6 +744,15 @@ document.querySelectorAll('[data-stars]').forEach(b => b.addEventListener('click
   houses.setStarLayer(b.dataset.stars)
   labels.setGroup('mansions', b.dataset.stars === 'names')
   document.querySelectorAll('[data-stars]').forEach(x => x.classList.toggle('on', x === b))
+  // 第十二轮：点了连线或名字，镜头立刻退远，整片星图一眼看全；白天星图不亮，顺手把时间拨到晚上九点
+  if (b.dataset.stars !== 'off' && !me.on) {
+    if (night < 0.5) { clock.setHour(21); applyLight() }
+    const p = PLACES.find(q => q.id === 'stars')
+    setFollow(false); mapView.free = false; picked = 'stars'
+    flight = { from: controls.target.clone(), to: new T.Vector3(p.x, islandY(p.x, p.z) + 1, p.z), zoom0: camera.zoom, zoom1: 0.2, t: 0, polar: 0.12 }
+    pickedAt = flight.to.clone()
+    if (controls.autoRotate) spinTo(false)
+  }
 }))
 labels.setGroup('mansions', true)
 

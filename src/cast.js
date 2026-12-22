@@ -54,14 +54,19 @@ export function makeCast(scene, bubbles) {
     let mixer = null, clips = null, current = null, tailMesh = null, wantTail = false
     const later = []          // 模型还没来的时候先记着
     const when = f => A.ready ? f() : later.push(f)
+    // 第十二轮：动作来回切（跑、走、跑、走……）会让模型一抽一抽地抖。换动作后至少放 0.3 秒才换下一个；
+    //   换回一个还没淡出完的动作时接着它原来的那一刻放，不从随机的一刻重新开始
+    let since = 9, pending = false
     function apply() {
-      if (current && current.getClip().name === A.clip) { current.timeScale = A.rate; return }
+      if (current && current.getClip().name === A.clip) { current.timeScale = A.rate; pending = false; return }
+      if (current && since < 0.3) { pending = true; return }
       const c = clips[A.clip] || clips.sit
-      const next = mixer.clipAction(c).reset().play()
+      const next = mixer.clipAction(c), live = next.isRunning() && next.getEffectiveWeight() > 0.01
+      if (!live) { next.reset(); next.time = Math.random() * c.duration }
+      next.play()
       next.timeScale = A.rate
-      next.time = Math.random() * c.duration
       if (current) current.crossFadeTo(next, 0.3, false)
-      current = next
+      current = next; since = 0; pending = false
     }
     A.play = (name, rate = 1) => { A.clip = name; A.rate = rate; if (A.ready) apply() }
     A.bone = name => A.root && A.root.getObjectByName(name)
@@ -114,6 +119,7 @@ export function makeCast(scene, bubbles) {
       A.root.position.set(A.x, y, A.z)
       A.root.rotation.set(A.pitch, A.turn, 0, 'YXZ')
       if (tailMesh && tailMesh.visible) tailMesh.rotation.y = 0.05 * Math.sin(performance.now() / 700)
+      since += dt; if (pending && since >= 0.3) apply()
       mixer.update(dt)
     }
     const build = () => {

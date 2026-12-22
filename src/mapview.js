@@ -19,7 +19,7 @@ export function makeMapView({ camera, controls, stick, ground, playing, dist, on
   controls.addEventListener('start', () => onTouch())
 
   // 键盘和按住不放的按钮
-  const keys = new Set(), hold = new Set(), NAV = ['w', 'a', 's', 'd', 'q', 'e', '=', '+', '-', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']
+  const keys = new Set(), hold = new Set(), NAV = ['w', 'a', 's', 'd', 'q', 'e', 'r', 'f', '=', '+', '-', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']
   addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (playing() || !NAV.includes(k) || e.metaKey || e.ctrlKey || e.altKey || (document.activeElement && document.activeElement.tagName === 'INPUT')) return; keys.add(k); if (k !== 'shift') { onTouch(); e.preventDefault() } })
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => { keys.clear(); hold.clear() })
   for (const b of bar.querySelectorAll('[data-view]')) {
@@ -29,7 +29,8 @@ export function makeMapView({ camera, controls, stick, ground, playing, dist, on
   }
   const nudge = {}, f = new T.Vector3(), r = new T.Vector3(), v = new T.Vector3()
   const on = k => { if (nudge[k] > 0) return 1; return hold.has(k) ? 1 : 0 }, key = (...a) => a.some(k => keys.has(k)) ? 1 : 0
-  let zv = 0, rv = 0, mx = 0, my = 0
+  let zv = 0, rv = 0, tv = 0, mx = 0, my = 0
+  out.stopTurn = () => { rv = 0; tv = 0 }
   out.update = dt => {
     for (const k in nudge) nudge[k] -= dt
     const zin = on('in') + key('=', '+') - on('out') - key('-')
@@ -38,6 +39,14 @@ export function makeMapView({ camera, controls, stick, ground, playing, dist, on
     // 转
     rv += (on('left') + key('q') - on('right') - key('e') - rv) * Math.min(1, dt * 10)
     if (Math.abs(rv) > 0.005) { v.copy(camera.position).sub(controls.target).applyAxisAngle(T.Object3D.DEFAULT_UP, rv * dt * 1.1); camera.position.copy(controls.target).add(v) }
+    // 第十二轮：俯视和平视（按住按钮，或键盘 R、F）：绕着看的那一点上下转，最高转到正上方往下看
+    tv += (on('up') + key('r') - on('down') - key('f') - tv) * Math.min(1, dt * 10)
+    if (Math.abs(tv) > 0.005) {
+      v.copy(camera.position).sub(controls.target)
+      const len = v.length(), polar = Math.acos(Math.max(-1, Math.min(1, v.y / len))), az = Math.atan2(v.x, v.z)
+      const p = Math.max(controls.minPolarAngle, Math.min(controls.maxPolarAngle, polar - tv * dt * 0.9))
+      v.set(Math.sin(p) * Math.sin(az), Math.cos(p), Math.sin(p) * Math.cos(az)).multiplyScalar(len); camera.position.copy(controls.target).add(v); camera.lookAt(controls.target)
+    }
     // 走：一秒走过大约大半个画面，放得越大走得越细
     const gx = stick.x + key('d', 'arrowright') - key('a', 'arrowleft'), gy = stick.y + key('w', 'arrowup') - key('s', 'arrowdown'), e = Math.min(1, dt * 9)
     if (stick.x || stick.y) onTouch()

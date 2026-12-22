@@ -43,16 +43,20 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
       const [hx, hz] = spot
       let gx = hx, gz = hz, sp = 0
       if (quiet && d < 4) { A.face(lead.x, lead.z, dt, 3); if (d < 1.1) { gx = A.x + (A.x - lead.x) / (d || 1); gz = A.z + (A.z - lead.z) / (d || 1); sp = 0.9 } else { if (A.clip === 'run' || A.clip === 'walk') A.play(pick(['sit', 'look_up', 'groom'])); stand(A); continue } }
-      else if (d > 1.9 || lead.speed > 0.4) sp = Math.hypot(hx - A.x, hz - A.z) > 0.35 ? Math.min(4.2, Math.max(lead.speed || 0, 0.9) + Math.max(0, d - 1.6) * 1.1) : 0
+      // 追上去和自己玩之间留一段：离开 2.1 米才追，追到 1.5 米以内才停，不在 1.9 米那条线上来回切
+      else if ((A.chasing = d > (A.chasing ? 1.5 : 2.1) || lead.speed > 0.4)) sp = Math.hypot(hx - A.x, hz - A.z) > 0.35 ? Math.min(4.2, Math.max(lead.speed || 0, 0.9) + Math.max(0, d - 1.6) * 1.1) : 0
       else {
         // 停下来了：各玩各的，追两圈、坐一会儿、蹦一蹦
         A.left -= dt
         if (A.left <= 0) { A.mode = Math.floor(Math.random() * 4); A.left = 2 + Math.random() * 4; const a = Math.random() * TAU; A.gx = lead.x + Math.sin(a) * (0.9 + Math.random()); A.gz = lead.z + Math.cos(a) * (0.9 + Math.random()); if (!lead.swim && !dry(A.gx, A.gz)) A.mode = 1; if (Math.random() < 0.22) A.say(pick(['Punch，我们去哪儿？', '看我看我！', '嘿嘿。', '你的奥兰真乖。', '我也想抱抱。', 'Punch 最好了！'])) }
         if (A.mode === 0) { gx = A.gx; gz = A.gz; sp = 1.5 } else { A.play(['', 'sit', 'cheer', 'groom'][A.mode]); A.face(lead.x, lead.z, dt, 3) }
       }
+      // 两边都绕不过去：站一会儿，看着 Punch，等他走开了再追，不在墙边来回蹭
+      if ((A.stuck = Math.max(0, (A.stuck || 0) - dt)) > 0) { sp = 0; A.face(lead.x, lead.z, dt, 3) }
       if (sp) {
         const dx = gx - A.x, dz = gz - A.z, D = Math.hypot(dx, dz)
-        if (D > 0.12) { const q = Math.min(D, sp * dt), nx = A.x + dx / D * q, nz = A.z + dz / D * q; const okay = (x, z) => (A.wet || lead.swim ? !world.wetBlocked(x, z) : true) && (!world.blocked(x, z) || A.wet) && (lead.swim || A.wet || dry(x, z)); if (okay(nx, nz) || !okay(A.x, A.z)) { A.x = nx; A.z = nz } else if (okay(A.x + dz / D * q, A.z - dx / D * q)) { A.x += dz / D * q; A.z -= dx / D * q } else if (okay(A.x - dz / D * q, A.z + dx / D * q)) { A.x -= dz / D * q; A.z += dx / D * q } A.turn += (((Math.atan2(dx, dz) - A.turn) % TAU + TAU + Math.PI) % TAU - Math.PI) * Math.min(1, dt * 9); A.play(A.wet ? 'walk' : sp > 1.3 ? 'run' : 'walk', A.wet ? 1.8 : sp > 1.3 ? 0.7 * Math.max(sp, 2) : 1.6) } else if (A.clip === 'run' || A.clip === 'walk') A.play('stand')
+        // 第十二轮：贴着墙绕的时候认准一边绕，不左一下右一下地抖；朝向跟着真正走的方向转，跑和走之间留一段不来回切
+        if (D > 0.12) { const q = Math.min(D, sp * dt), nx = A.x + dx / D * q, nz = A.z + dz / D * q; const okay = (x, z) => (A.wet || lead.swim ? !world.wetBlocked(x, z) : true) && (!world.blocked(x, z) || A.wet) && (lead.swim || A.wet || dry(x, z)); A.px = A.x; A.pz = A.z; A.slide = Math.max(0, (A.slide || 0) - dt); if (okay(nx, nz) || !okay(A.x, A.z)) { A.x = nx; A.z = nz } else { const sd = A.slide > 0 ? A.side : (okay(A.x + dz / D * q, A.z - dx / D * q) ? 1 : -1); if (okay(A.x + sd * dz / D * q, A.z - sd * dx / D * q)) { A.x += sd * dz / D * q; A.z -= sd * dx / D * q; A.side = sd; A.slide = 0.8 } else { A.slide = 0; A.stuck = 1.2 } } const mvx = A.x - (A.px ?? A.x), mvz = A.z - (A.pz ?? A.z); A.px = A.x; A.pz = A.z; if (Math.hypot(mvx, mvz) > 0.2 * q) A.turn += (((Math.atan2(mvx, mvz) - A.turn) % TAU + TAU + Math.PI) % TAU - Math.PI) * Math.min(1, dt * 6); A.running = A.running ? sp > 1.1 : sp > 1.5; A.play(A.wet ? 'walk' : A.running ? 'run' : 'walk', A.wet ? 1.8 : sp > 1.3 ? 0.7 * Math.max(sp, 2) : 1.6) } else if (A.clip === 'run' || A.clip === 'walk') A.play('stand')
       } else if (A.clip === 'run' || A.clip === 'walk') A.play('stand')
       stand(A)
     }

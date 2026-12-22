@@ -596,7 +596,7 @@ export function makePlaces(grain, labels) {
       const c = world(0, 0)
       sky = mansionSky(c.x, y0, c.z)
       group.add(sky.group)
-      for (const l of sky.labelsAt) labels.add(l.name, null, l.at, { size: l.big ? 1.25 : 0.8, near: 0.3, far: 99, night: true, group: 'mansions' })
+      for (const l of sky.labelsAt) labels.add(l.name, null, l.at, { size: l.big ? 1.35 : 0.95, near: 0.1, far: 99, night: true, group: 'mansions' })
     }
     if (p.id === 'orchard') {
       here(3.0, 5.2, -2.62, () => windmillTower(S), '风车')
