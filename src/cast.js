@@ -6,10 +6,13 @@
 import * as T from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { loadModel } from './models.js'
+import { makeLife } from './life.js'
 
 export const BODY = 0.52        // 和 Punch 一样的缩放
 const KINDS = ['macaque-dad', 'macaque-mum', 'macaque-kid']
 const FUR = { 'macaque-dad': 0x8a7a68, 'macaque-mum': 0x9c8e7e, 'macaque-kid': 0x948676 }
+const STANDING = new Set(['stand', 'walk', 'walk4', 'run', 'wave', 'cheer', 'hold', 'stir', 'throw', 'feed', 'refuse', 'stomp', 'carry', 'drag', 'stand_hug'])
+export { STANDING }
 const turnGap = d => ((d % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI
 
 /** 一条长尾巴：从屁股后面出来，贴着地绕到身前，把怀里的小家伙卷住，尾尖翘起来一点。坐标是猴子自己的（缩放前）。 */
@@ -51,7 +54,17 @@ export function makeCast(scene, bubbles) {
       scale: o.scale || 1, shown: true, clip: 'sit', rate: 1, root: null, ready: false, held: null,
       homeTurn: o.turn || 0, size: 0,
     }
-    let mixer = null, clips = null, current = null, tailMesh = null, wantTail = false
+    let mixer = null, clips = null, current = null, tailMesh = null, wantTail = false, life = null
+    const groundAt = (x, z, y) => env.world.ground(x, z, y + 0.3)
+    // 想看的东西：Punch 在附近就常常看他（这个世界是为他建的，大家都喜欢他），偶尔看看身边别的猴子
+    const seenP = new T.Vector3(), seenO = new T.Vector3()
+    const lookAt = () => {
+      const out = []
+      const p = env.punch && env.punch()
+      if (p) { const d = Math.hypot(p.x - A.x, p.z - A.z); if (d < 7) { seenP.copy(p); out.push({ p: seenP, w: d < 3 ? 3 : 1.4, tilt: 0.15 }) } }
+      if (A.near && A.near.root && A.near.root.visible) { A.near.root.getWorldPosition(seenO); seenO.y += A.near.tall() * 0.8; out.push({ p: seenO, w: 0.8 }) }
+      return out
+    }
     const later = []          // 模型还没来的时候先记着
     const when = f => A.ready ? f() : later.push(f)
     // 第十二轮：动作来回切（跑、走、跑、走……）会让模型一抽一抽地抖。换动作后至少放 0.3 秒才换下一个；
@@ -111,16 +124,17 @@ export function makeCast(scene, bubbles) {
       if (!A.root.visible) return
       A.root.scale.setScalar(BODY * A.scale * A.size)
       // 走到墙里、桌子里就退回刚才站的地方；站在斜坡上按高的那一侧算，腿不插进土里
-      let y = A.y
+      let y = A.y, grounded = false
       if (env.world && A.roams && !A.lap && !A.guided) {
         if (env.world.blocked(A.x, A.z)) { if (A.fx !== undefined) { A.x = A.fx; A.z = A.fz } } else { A.fx = A.x; A.fz = A.z }
       }
-      if (env.world && !A.lap && !A.deep && Math.abs(A.y - env.world.ground(A.x, A.z, A.y + 0.3)) < 0.12) { const r = 0.1 * A.scale * (A.kid ? 1 : 1.4); let up = A.y; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const g = env.world.ground(A.x + a, A.z + b, A.y + 0.3); if (g - A.y < 0.25) up = Math.max(up, g) } y = A.y + (up - A.y) * 0.75 }
+      if (env.world && !A.lap && !A.deep && Math.abs(A.y - env.world.ground(A.x, A.z, A.y + 0.3)) < 0.12) { grounded = true; const r = 0.1 * A.scale * (A.kid ? 1 : 1.4); let up = A.y; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const g = env.world.ground(A.x + a, A.z + b, A.y + 0.3); if (g - A.y < 0.25) up = Math.max(up, g) } y = A.y + (up - A.y) * 0.75 }
       A.root.position.set(A.x, y, A.z)
       A.root.rotation.set(A.pitch, A.turn, 0, 'YXZ')
       if (tailMesh && tailMesh.visible) tailMesh.rotation.y = 0.05 * Math.sin(performance.now() / 700)
       since += dt; if (pending && since >= 0.3) apply()
-      mixer.update(dt)
+      // 第十三轮：动作交给生命感那一层更新（步幅、呼吸、视线、尾巴、脚贴地）；离得远的只放动作
+      life.update(dt, { near: far < 16, clip: A.clip, sleeping: A.clip === 'sleep', grounded: grounded && STANDING.has(A.clip), ground: groundAt, interest: lookAt })
     }
     const build = () => {
       const g = models[kind]
@@ -130,6 +144,8 @@ export function makeCast(scene, bubbles) {
       group.add(A.root)
       mixer = new T.AnimationMixer(A.root)
       clips = Object.fromEntries(g.animations.map(c => [c.name, c]))
+      life = makeLife(A.root, mixer, clips, { seed: actors.indexOf(A) * 97 + 13, breath: A.kid ? 0.6 : 0.4 })
+      A.life = life
       A.ready = true
       apply()
       later.forEach(f => f())
@@ -138,8 +154,17 @@ export function makeCast(scene, bubbles) {
     actors.push(A)
     return A
   }
-  const env = { world: null, seen: () => true }     // main.js 填：脚下的世界、镜头看不看得见
-  function update(dt, focus, reach) { for (const a of actors) a.tick(dt, focus, reach) }
+  const env = { world: null, seen: () => true, punch: null }     // main.js 填：脚下的世界、镜头看不看得见、Punch 的头在哪
+  let turnN = 0
+  function update(dt, focus, reach) {
+    // 每帧给三只猴子找一找身边最近的同伴（看一眼用）
+    for (let k = 0; k < 3 && actors.length; k++) {
+      const A = actors[turnN++ % actors.length]; let best = null, bd = 16
+      if (A.ready && A.root.visible) for (const B of actors) { if (B === A || !B.ready || !B.root.visible) continue; const d = (B.x - A.x) ** 2 + (B.z - A.z) ** 2; if (d < bd && d > 0.04) { bd = d; best = B } }
+      A.near = best
+    }
+    for (const a of actors) a.tick(dt, focus, reach)
+  }
   return { group, hire, actors, update, env }
 }
 export { turnGap }

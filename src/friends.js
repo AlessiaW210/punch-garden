@@ -11,6 +11,8 @@
 // 这个文件是自己新写的。
 import * as T from 'three'
 import { loadModel } from './models.js'
+import { makeLife } from './life.js'
+import { STANDING } from './cast.js'
 import { rng, glowTexture } from './kit/tools.js'
 import { walkY, restSpot, treeToPlace, placeToPlace, placeToTree, nextPlace } from './routes.js'
 import { PLACES } from './layout.js'
@@ -34,7 +36,7 @@ const ORAN = {
   drag: { pos: [0.3, 0, -0.52], turn: 0.15, scale: 0.8 },         // 白天被 Punch 拽着一只手拖在身后
 }
 
-function prepare(gltf) {
+function prepare(gltf, how) {
   const root = gltf.scene
   root.traverse(o => {
     if (!o.isMesh) return
@@ -54,7 +56,9 @@ function prepare(gltf) {
     if (current) current.crossFadeTo(next, fade, false)
     current = next
   }
-  return { root, mixer, play }
+  // 第十三轮：动作混合器交给生命感那一层更新
+  const life = makeLife(root, mixer, clips, how)
+  return { root, mixer, play, life, get clip() { return current ? current.getClip().name : '' } }
 }
 
 /**
@@ -77,8 +81,9 @@ export function makeFriends(scene, home) {
   }
 
   Promise.all([loadModel('punch'), loadModel('oran')]).then(([p, o]) => {
-    S.punch = prepare(p)
-    S.oran = prepare(o)
+    // Punch：很好奇，眼睛闲不住，宝宝呼吸快；奥兰白天是玩具，手脚软软地甩
+    S.punch = prepare(p, { seed: 2025, curious: 0.95, tempo: 1.15, fidget: 0.9, breath: 0.7 })
+    S.oran = prepare(o, { seed: 59, curious: 0.5, tempo: 0.8, fidget: 0.4, breath: 0.3, dangly: true })
     pair.add(S.punch.root, S.oran.root)
     S.ready = true
   }).catch(e => console.error('Punch 和奥兰没有载入', e))
@@ -388,8 +393,11 @@ export function makeFriends(scene, home) {
     O.root.scale.setScalar(o.scale)
     pair.scale.setScalar(PAIR_SCALE * Math.max(0.001, S.fade))
 
-    P.mixer.update(dt)
-    O.mixer.update(dt)
+    // 生命感：站在地上才让脚贴地；夜里奥兰活过来，白天它是玩具，不呼吸、不东张西望
+    const hint = S.lifeHint ? S.lifeHint() : {}
+    const onFoot = steered ? !!hint.grounded : S.where === 'walking'
+    P.life.update(dt, { clip: P.clip, sleeping: P.clip === 'sleep', grounded: onFoot && STANDING.has(P.clip), ground: S.groundAt, interest: S.interest, still: hint.still || 0 })
+    O.life.update(dt, { clip: O.clip, toy: !dark })
   }
 
   return { group: pair, update, state: S, fly: startFlight, door: home.door }

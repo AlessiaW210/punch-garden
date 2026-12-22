@@ -287,6 +287,24 @@ for (const s of monkeys.spots) {
 }
 for (const s of monkeys.spots) { const g = world.ground(s.x, s.z, s.y + 0.5); if (Math.abs(g - s.y) < 0.5) s.y = Math.max(g, ...[[0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].map(([a, b]) => { const h = world.ground(s.x + a, s.z + b, s.y + 0.5); return h - g < 0.3 ? g + (h - g) * 0.8 : g })) }
 cast.env.world = world
+// 第十三轮：生命感要知道的几件事。Punch 的头在哪（别的猴子会看他）；Punch 想看什么；他是不是站在地上
+{
+  const head = new T.Vector3(), seen = [0, 1, 2, 3].map(() => new T.Vector3()), oranHead = new T.Vector3(), lens = new T.Vector3()
+  const pick = []
+  cast.env.punch = () => { const S = friends.state; if (!S.ready || !punch.visible || S.where === 'flying') return null; const h = S.punch.root.getObjectByName('head'); return h ? h.getWorldPosition(head) : null }
+  friends.state.interest = () => {
+    const S = friends.state, out = [], p = punch.position
+    pick.length = 0
+    for (const a of cast.actors) if (a.ready && a.root.visible) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < 5) pick.push([d, a]) }
+    pick.sort((a, b) => a[0] - b[0])
+    pick.slice(0, 3).forEach(([d, a], i) => { a.root.getWorldPosition(seen[i]); seen[i].y += a.tall() * 0.8; out.push({ p: seen[i], w: d < 2 ? 1.6 : 0.9, tilt: a.kid ? 0.2 : 0 }) })
+    const oh = S.oran.root.getObjectByName('head')
+    if (oh && S.oran.root.visible) { oh.getWorldPosition(oranHead); out.push({ p: oranHead, w: 0.7, tilt: 0.25 }) }
+    if (me.on && me.speed < 0.1 && !me.act) { lens.copy(player.camera.position); out.push({ p: lens, w: 0.35, tilt: 0.3 }) }
+    return out
+  }
+  friends.state.lifeHint = () => ({ grounded: me.on && !me.air && !me.swim && !me.ride && !me.act, still: me.on && me.act ? 0.5 : 0 })
+}
 { const P = new T.Vector3(); cast.env.seen = A => { if (!me.on) return camera.zoom > 1.2; P.set(A.x, A.y + 0.3, A.z).project(player.camera); return P.z < 1 && Math.abs(P.x) < 1.15 && Math.abs(P.y) < 1.2 } }
 friends.state.sky = world
 
