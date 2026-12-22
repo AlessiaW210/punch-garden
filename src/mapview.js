@@ -74,10 +74,33 @@ export function makeMapView({ camera, controls, stick, ground, playing, dist, on
   }
   let held = null
   grip.addEventListener('pointerdown', e => { const b = pad.getBoundingClientRect(); held = [e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2]; grip.setPointerCapture(e.pointerId); e.stopPropagation(); e.preventDefault() })
-  grip.addEventListener('pointermove', e => { if (!held) return; e.stopPropagation(); try { localStorage.setItem(spot(), JSON.stringify([(e.clientX - held[0]) / innerWidth, (e.clientY - held[1]) / innerHeight])) } catch {} place() })
+  grip.addEventListener('pointermove', e => { if (!held) return; e.stopPropagation(); try { localStorage.setItem(spot(), JSON.stringify([(e.clientX - held[0]) / innerWidth, (e.clientY - held[1]) / innerHeight])) } catch {} place(); dock() })
   const let_ = e => { held = null; e.stopPropagation() }
   grip.addEventListener('pointerup', let_); grip.addEventListener('pointercancel', let_)
-  grip.addEventListener('dblclick', () => { try { localStorage.removeItem(spot()) } catch {} place() })
-  addEventListener('resize', place); new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['class'] }); place()
+  grip.addEventListener('dblclick', () => { try { localStorage.removeItem(spot()) } catch {} place(); dock() })
+  // 第十四轮：镜头的按钮跟着摇杆走，围着它排成两道弧，朝着屏幕中间那一边；拇指不用跑到右上角去按。
+  //   里面一道是圆的小按钮（放大、缩小、左转、停、右转），外面一道是带字的（俯视、平视、拖动）
+  const dock = () => {
+    const box = $('view'); if (!box) return
+    const b = pad.getBoundingClientRect(); if (!b.width) return
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2, toward = Math.atan2(innerHeight * 0.45 - cy, innerWidth / 2 - cx)
+    const shown = [...box.children].filter(el => getComputedStyle(el).display !== 'none')
+    // 从靠下的一头排到靠上的一头：缩小、放大、左转、停、右转；俯视、平视、拖动
+    const rank = el => ['out', 'in', 'left', 'stop', 'right'].indexOf(el.id === 'spin-stop' ? 'stop' : el.dataset.view)
+    const round = shown.filter(el => rank(el) >= 0).sort((a, b) => rank(a) - rank(b)), words = shown.filter(el => !round.includes(el))
+    const lay = (list, r, spread) => list.forEach((el, i) => {
+      const a = toward + (list.length > 1 ? (i / (list.length - 1) - 0.5) * spread : 0)
+      const w = el.offsetWidth || 38, h = el.offsetHeight || 36
+      const x = Math.max(4, Math.min(innerWidth - w - 4, cx + Math.cos(a) * r - w / 2)), y = Math.max(4, Math.min(innerHeight - h - 4, cy + Math.sin(a) * r - h / 2))
+      Object.assign(el.style, { position: 'fixed', left: x + 'px', top: y + 'px', right: 'auto' })
+    })
+    // 窄屏（手机）上弧收紧一点，少占地方
+    const narrow = innerWidth < 600, r0 = b.width / 2 + (narrow ? 28 : 34)
+    lay(round, r0, Math.min(2.4, (narrow ? 0.7 : 0.62) * Math.max(1, round.length - 1)))
+    lay(words, r0 + (narrow ? 54 : 62), Math.min(narrow ? 1.9 : 1.6, (narrow ? 0.62 : 0.5) * Math.max(1, words.length - 1)))
+  }
+  const place2 = () => { place(); dock() }
+  addEventListener('resize', place2); new MutationObserver(place2).observe(document.body, { attributes: true, attributeFilter: ['class'] }); place2()
+  out.dock = dock
   return out
 }

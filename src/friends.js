@@ -24,6 +24,7 @@ const CLOUD_UP = 12          // 云飞起来比两头高多少
 // 模型里 Punch 站着约 1.0 高，坐着约 0.8；花园里坐高 0.42，所以缩到约一半
 const PAIR_SCALE = 0.52
 const SPEED = 0.8            // 走路的速度（每秒）。比真猴子快，不然从神树走到环路要好几分钟
+const CLIMB = 1.1            // 爬假茎的速度（每秒，第十四轮）
 const STRIDE = 1.7           // 走路动作放快多少倍，脚步和速度对上
 const REST = { day: 22, night: 30 }   // 到一块地方歇多久（秒）
 
@@ -34,6 +35,7 @@ const ORAN = {
   side: { pos: [0.4, 0, 0.04], turn: -0.5, scale: 0.85 },         // 坐在旁边，侧过身对着 Punch
   walk: { pos: [0.42, 0, 0.0], turn: 0, scale: 0.85 },            // 并排走
   drag: { pos: [0.3, 0, -0.52], turn: 0.15, scale: 0.8 },         // 白天被 Punch 拽着一只手拖在身后
+  back: { pos: [0, 0.3, -0.17], turn: 0, scale: 0.6 },             // 第十四轮：爬树时趴在 Punch 背上，两只手搂着他的脖子
 }
 
 function prepare(gltf, how) {
@@ -183,14 +185,25 @@ export function makeFriends(scene, home) {
     S.where = 'walking'
   }
 
+  // 第十四轮：爬树。dir = 1 从树门爬上摇篮叶，-1 从摇篮叶下到树门。路线由 main.js 的 home.climb() 给
+  function startClimb(dir, then) {
+    const pts = home.climb ? home.climb() : null
+    if (!pts) { then(); return }
+    for (const p of pts) if (p.y === null) p.y = S.groundAt ? S.groundAt(p.x, p.z, 50) : walkY(p.x, p.z)
+    if (dir < 0) pts.reverse()
+    const len = [0]
+    for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z))
+    S.climb = { pts, len, s: 0, dir, then }
+    S.fade = 1; S.fading = 0
+    S.where = 'climbing'
+  }
+
   // 每次歇够了，决定下一步去哪
   function decide(deep) {
     if (S.where === 'leaf') {
       if (deep) { S.wait = 10; return }
-      // 从摇篮叶下来：先在门口出现
-      S.fading = 1
-      S.fade = 0
-      startWalk(treeToPlace(doorSpot(), 'village-east'), 'village-east')
+      // 从摇篮叶下来：第十四轮起顺着叶脉走回假茎，背着奥兰贴着假茎爬下去，到树门口再上路
+      startClimb(-1, () => startWalk(treeToPlace(doorSpot(), 'village-east'), 'village-east'))
       return
     }
     if (S.where === 'free') {
@@ -329,6 +342,27 @@ export function makeFriends(scene, home) {
         F.down = 0; F.turn = pair.rotation.y
         trail.visible = false
       }
+    } else if (S.where === 'climbing') {
+      // 爬树：爬的时候脸朝假茎、身子往后仰一点贴住；在叶子上和地上就朝前走
+      const C = S.climb, P0 = C.pts
+      let i = 1; while (i < P0.length - 1 && C.len[i] < C.s) i++
+      const a = P0[i - 1], b = P0[i], seg = Math.max(1e-6, C.len[i] - C.len[i - 1]), k = Math.min(1, Math.max(0, (C.s - C.len[i - 1]) / seg))
+      const climbing = a.mode === 'climb' && b.mode === 'climb'
+      C.s += dt * (climbing ? CLIMB : SPEED * 0.8)
+      const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, z = a.z + (b.z - a.z) * k
+      pair.position.set(x, y, z)
+      pair.rotation.order = 'YXZ'
+      if (climbing) {
+        const cx = a.cx + (b.cx - a.cx) * k, cz = a.cz + (b.cz - a.cz) * k
+        turnTo(Math.atan2(cx - x, cz - z), dt, 8)
+        pair.rotation.x += (-0.3 - pair.rotation.x) * Math.min(1, dt * 6)
+        P.play('climb', 0.3, C.dir > 0 ? 1.5 : -1.2); O.play('hug', 0.3); oranGoal = ORAN.back
+      } else {
+        if (Math.hypot(b.x - a.x, b.z - a.z) > 1e-4) turnTo(Math.atan2(b.x - a.x, b.z - a.z), dt, 6)
+        pair.rotation.x += (0 - pair.rotation.x) * Math.min(1, dt * 6)
+        if (dark) { P.play('walk', 0.4, STRIDE); O.play('walk', 0.4, STRIDE); oranGoal = ORAN.walk } else { P.play('carry', 0.4, STRIDE); O.play('hug', 0.4); oranGoal = ORAN.carry }
+      }
+      if (C.s >= C.len[C.len.length - 1]) { pair.rotation.x = 0; S.climb = null; C.then() }
     } else if (S.where === 'walking') {
       const at = advance(SPEED * dt * (S.fading < 0 ? 0 : 1))
       // 每一步也看看前面：路上临时站着一只猴子、一辆小车，往旁边让开一点，贴着边过去，过去了再回到路中间
@@ -348,8 +382,8 @@ export function makeFriends(scene, home) {
       if (at.done) {
         if (S.goal === 'tree') {
           // 走到门口：走进树里，回到摇篮叶
-          if (S.fading === 0 && S.fade > 0) S.fading = -1
-          if (S.fade === 0) { S.where = 'leaf'; S.wait = 4; S.fading = 1 }
+          // 走到门口：贴着假茎爬上去，顺着叶脉走回摇篮叶（第十四轮，原来是在门口变小消失）
+          startClimb(1, () => { S.where = 'leaf'; S.wait = 4 })
         } else {
           S.where = S.goal
           S.rest = S.nextRest || restSpot(S.goal)

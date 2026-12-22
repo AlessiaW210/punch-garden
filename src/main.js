@@ -144,7 +144,28 @@ const cradle = magic.leaves.find(l => l.info.id === 'cradle')
 const seatLocal = cradle.at(0.45, 0)
 const doorDir = new T.Vector3(Math.sin(LAYOUT.doorTurn), 0, Math.cos(LAYOUT.doorTurn))
 const doorAt = treeBase.clone().addScaledVector(doorDir, tree.R * 1.15 * 0.86 + 0.5)
+// 第十四轮：摇篮叶到地面的一条看得见的路。从树门旁边贴着假茎螺旋着爬上去，爬到叶子长出来的地方，再顺着叶脉走到座位。
+//   原来是在树门口变小消失、在叶子上冒出来，看起来像浮在半空、没有出口
+const stemTop = tree.crown.clone(), stemH = stemTop.y - treeBase.y + 0.06
+const stemAt = v => new T.Vector3(T0.x + (stemTop.x - T0.x) * v * v, treeBase.y - 0.06 + v * stemH, T0.z + (stemTop.z - T0.z) * v * v)
+const stemR = v => tree.R * (1 - 0.36 * v + 0.28 * Math.exp(-v * 9))
+function climbPath() {
+  const leafAt = u => cradle.at(u, 0).clone().multiplyScalar(cradle.grow).add(cradle.group.position)
+  const B = leafAt(0.02)
+  const v1 = Math.min(0.98, Math.max(0.1, (B.y - (treeBase.y - 0.06)) / stemH - 0.015))
+  const top = stemAt(v1), leafAz = Math.atan2(B.x - top.x, B.z - top.z)
+  const a0 = LAYOUT.doorTurn + 0.5, gap = ((leafAz - a0) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI
+  const pts = [{ x: doorAt.x, y: null, z: doorAt.z, mode: 'walk' }]
+  const N = 40
+  for (let k = 0; k <= N; k++) {
+    const s = k / N, v = 0.012 + (v1 - 0.012) * s, az = a0 + gap * s * s * (3 - 2 * s), c = stemAt(v), r = stemR(v) + 0.1
+    pts.push({ x: c.x + Math.sin(az) * r, y: k ? c.y : null, z: c.z + Math.cos(az) * r, mode: k ? 'climb' : 'walk', cx: c.x, cz: c.z })
+  }
+  for (let u = 0.02; u <= 0.4501; u += 0.035) { const p = leafAt(Math.min(0.45, u)); pts.push({ x: p.x, y: p.y, z: p.z, mode: 'leaf' }) }
+  return pts
+}
 const friends = makeFriends(scene, {
+  climb: climbPath,
   seat: () => seatLocal.clone().multiplyScalar(cradle.grow).add(cradle.group.position),
   seatTurn: -tree.magic.find(m => m.slot === cradle.info.slot).az + Math.PI / 2 + 0.5,
   door: { x: doorAt.x, z: doorAt.z },
@@ -481,7 +502,7 @@ function step(dt) {
     snacks.update(dt, night, season, pixelsPerUnit)
     lotus.update(dt, night, season, controls.target, me)
     const p = punch.position, v = Math.hypot(p.x - was.x, p.z - was.z) / Math.max(dt, 1e-3); was.x = p.x; was.z = p.z
-    const there = !['leaf', 'flying'].includes(friends.state.where)
+    const there = !['leaf', 'flying', 'climbing'].includes(friends.state.where)
     herd.with = there
     herd.update(dt, night, herd.stay || (me.on ? me : { x: p.x, z: p.z, turn: punch.rotation.y, speed: v > 8 ? 0 : v }), me.on && there ? me : null, me.on && !!me.act && !me.steer, controls.target, me.on ? 42 : 34 / camera.zoom + 16)
     houses.setStarNear(me.on)
