@@ -45,5 +45,5 @@ export function makeShrubs({ scene, grain, world, treeSpots, avoid = [] }) {
       I.boundingSphere = null; I.instanceMatrix.needsUpdate = true; if (I.instanceColor) I.instanceColor.needsUpdate = true
     }
   }
-  return { setSeason, count: all.length }
+  return { setSeason, count: all.length, spots: all }
 }

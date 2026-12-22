@@ -115,18 +115,57 @@ export function makeWorld({ solidGeometry, treeSpots, bumps, decks, circles = []
     return { x, z }
   }
   /** 从一处走到另一处：在 0.2 一格的地图上找一条不穿过东西的路。返回几个拐点；找不到就是 null。 */
-  function route(x0, z0, x1, z1) {
+  function route(x0, z0, x1, z1, bad = blocked) {
     const pad = 22, i0 = at(x0), j0 = at(z0), i1 = at(x1), j1 = at(z1), lo = Math.min(i0, i1) - pad, lj = Math.min(j0, j1) - pad, w = Math.abs(i1 - i0) + 2 * pad + 1, h = Math.abs(j1 - j0) + 2 * pad + 1
     if (w * h > 60000) return null
     const C = v => (v + 0.5) * CELL - 130, from = new Int32Array(w * h).fill(-2), Q = [(i0 - lo) * h + j0 - lj]; from[Q[0]] = -1
     let best = Q[0], bd = 1e9
     for (let q = 0; q < Q.length; q++) {
       const c = Q[q], i = Math.floor(c / h), j = c % h, d = Math.hypot(i + lo - i1, j + lj - j1); if (d < bd) { bd = d; best = c } if (d < 0.5) break
-      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= w || J >= h) continue; const n = I * h + J; if (from[n] !== -2 || blocked(C(I + lo), C(J + lj)) || (a && b && (blocked(C(i + lo), C(J + lj)) || blocked(C(I + lo), C(j + lj))))) continue; from[n] = c; Q.push(n) }
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= w || J >= h) continue; const n = I * h + J; if (from[n] !== -2 || bad(C(I + lo), C(J + lj)) || (a && b && (bad(C(i + lo), C(J + lj)) || bad(C(I + lo), C(j + lj))))) continue; from[n] = c; Q.push(n) }
     }
     const pts = []; for (let c = best; c >= 0; c = from[c]) pts.push([C(Math.floor(c / h) + lo), C(c % h + lj)]); pts.reverse()
-    const sees = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < d; s += 0.1) if (blocked(a[0] + (b[0] - a[0]) * s / d, a[1] + (b[1] - a[1]) * s / d)) return false; return true }
+    const sees = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < d; s += 0.1) if (bad(a[0] + (b[0] - a[0]) * s / d, a[1] + (b[1] - a[1]) * s / d)) return false; return true }
     const out = []; let k = 0; while (k < pts.length - 1) { let n = pts.length - 1; while (n > k + 1 && !sees(pts[k], pts[n])) n--; out.push(pts[n]); k = n }
+    return out
+  }
+
+  // ---------- 第十一轮：Punch 自己散步时也不穿东西 ----------
+  /** 身子（半径 r）放在这里，四周都碰不到墙、栏杆、灯杆、树干，也不在水里（桥上算岸上）。 */
+  function clear(x, z, r = 0.17) {
+    if (blocked(x, z) || !inside(x, z)) return false
+    for (let a = 0; a < 8; a++) if (blocked(x + Math.sin(a * 0.785) * r, z + Math.cos(a * 0.785) * r)) return false
+    const w = water(x, z); return w === null || ground(x, z, w + 1.5) > w - 0.05      // 拱桥的桥面比水高一截，也算岸上
+  }
+  /** 把一条画好的老路线改成走得通的：路上被挡住的那一段，前后各留一点，在地图上重新找一条绕过去的路。
+   *  soft(x, z) 是灌木和花丛这些「能绕就绕」的地方：先试着连它们一起绕开，绕不开再只绕硬的。 */
+  function safePath(P, soft = () => false, deck = () => false) {
+    const S = [P[0]]
+    for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2)); for (let k = 1; k <= n; k++) S.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]) }
+    // 神树高台上的螺旋缓坡和河上的小桥本来就窄（两边是矮墙、栏杆，地图格子又把栏杆画粗了一圈），那里只要求身子中间不碰
+    const nearWater = (x, z) => water(x, z) !== null || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => water(x + a * 1.3, z + b * 1.3) !== null)
+    // 高台上一圈圈缓坡在平面图上叠在一起，上一层的矮墙看着像挡在下一层的路上；那里照原来修好的缓坡走
+    // 桥面中间那一条（deck）也算通的：桥头桥面离坡面高，地图会把它当成矮墙
+    const room = (x, z) => x * x + z * z < 90 || deck(x, z) || clear(x, z, nearWater(x, z) ? 0.06 : 0.17)
+    const hard = (x, z) => !room(x, z), both = (x, z) => !room(x, z) || soft(x, z)
+    // 歇脚的地方要是落在栏杆、篱笆里，挪到旁边最近的空地上
+    const last = S[S.length - 1]
+    // 还要走得到：篱笆圈里面的空地不算
+    const from = S[Math.max(0, S.length - 25)], reach = (X, Z) => { const t = route(from[0], from[1], X, Z, hard); return t && t.length && Math.hypot(t[t.length - 1][0] - X, t[t.length - 1][1] - Z) < 0.35 }
+    if (!room(last[0], last[1])) for (let k = 1, tries = 0; k < 400 && tries < 12; k++) { const a = k * 2.39996, r = 0.15 * Math.sqrt(k), X = last[0] + Math.sin(a) * r, Z = last[1] + Math.cos(a) * r; if (room(X, Z) && !soft(X, Z) && (tries++, reach(X, Z))) { S[S.length - 1] = [X, Z]; if (P.rest) P = Object.assign([], P, { rest: { ...P.rest, x: X, z: Z } }); break } }
+    const out = []
+    let i = 0
+    while (i < S.length) {
+      if (i === 0 || i === S.length - 1 || !both(S[i][0], S[i][1])) { out.push(S[i]); i++; continue }
+      let j = i; while (j < S.length - 1 && both(S[j][0], S[j][1])) j++
+      for (let k = 0; k < 4 && out.length > 1; k++) out.pop()          // 早一点拐，不贴着东西才转弯
+      const A = out[out.length - 1], b = Math.min(S.length - 1, j + 4), B = S[b]
+      let r = null
+      for (const bad of [both, hard]) { const t = route(A[0], A[1], B[0], B[1], bad); if (t && t.length && Math.hypot(t[t.length - 1][0] - B[0], t[t.length - 1][1] - B[1]) < 0.35) { r = t; break } }
+      if (r) { for (const p of r) { const q = out[out.length - 1], n = Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / 0.2)); for (let k = 1; k <= n; k++) out.push([q[0] + (p[0] - q[0]) * k / n, q[1] + (p[1] - q[1]) * k / n]) } out.push(B); i = b + 1 }
+      else { for (let k = i; k <= j; k++) out.push(S[k]); i = j + 1 }
+    }
+    out.rest = P.rest
     return out
   }
   function ground(x, z, now = 1e9) {
@@ -211,5 +250,5 @@ export function makeWorld({ solidGeometry, treeSpots, bumps, decks, circles = []
   /** 在哪块场地里面：东西多，跑得慢一点。 */
   const snug = (x, z) => floors.some(f => Math.hypot(x - f.x, z - f.z) < f.size - 0.4)
   const addCircle = c => put(trunks, c.x, c.z, c.r, c)   // c.on 可以让它只在某个季节挡路
-  return { snug, pools, stone, addSolids, addBox, clearAt, addWet, wetBlocked, addAir, solidAt, full, openSky, landing, route, bumpAt, ground, water, blocked, inside, decks, HUAGUO, addCircle }
+  return { snug, pools, stone, addSolids, addBox, clearAt, addWet, wetBlocked, addAir, solidAt, full, openSky, landing, route, clear, safePath, bumpAt, ground, water, blocked, inside, decks, HUAGUO, addCircle }
 }

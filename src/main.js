@@ -40,7 +40,7 @@ import { makeMountains } from './mountains.js'
 import { makeMonkeys } from './monkeys.js'
 import { makeLabels } from './labels.js'
 import { makeCountryside } from './countryside.js'
-import { makeWaters } from './waters.js'
+import { makeWaters, BRIDGES } from './waters.js'
 import { makeMagicLeaves, makeTreeDoor } from './magic.js'
 import { MAGIC_LEAVES, TREE_DOOR } from './story.js'
 import { LAYOUT, PLACES, FIELDS, WETLAND, riverDist, lakeDist, pathDist, coastR } from './layout.js'
@@ -50,7 +50,7 @@ import { makeAutumn } from './autumn.js'
 import { makeSnacks, snackSpots } from './snacks.js'
 import { makeLotus } from './lotus.js'
 import { makeShrubs } from './shrubs.js'
-import { makeMeadows } from './meadows.js'
+import { makeMeadows, meadowAt } from './meadows.js'
 import { makeHerd } from './herd.js'
 import { makeSeasonPlay } from './seasonplay.js'
 import { makeSkyAndHoly } from './clouds.js'
@@ -209,6 +209,23 @@ const autumn = makeAutumn({ scene, grain, world, bits })
 const snacks = makeSnacks({ scene, grain, cast, world, spots: carts })
 const lotus = makeLotus({ scene, grain, cast, world, bits })
 const shrubs = makeShrubs({ scene, grain, world, treeSpots, avoid: [...carts.map(c => ({ ...c, r: 2 })), { ...GROVE.maple, r: 6 }, { x: WINDMILL.x, z: WINDMILL.z, r: 7 }, { x: stages.hearth.x, z: stages.hearth.z, r: 3.5 }] })
+// 第十一轮：Punch 自己散步时，路线先绕开墙、栏杆、灯杆、树干（硬的），能绕就绕开灌木和花丛（软的）；每一步再让开路上的猴子
+{
+  const bush = new Map(), cell = (x, z) => Math.floor(x / 2) + '|' + Math.floor(z / 2)
+  for (const s of shrubs.spots) (bush.get(cell(s.x, s.z)) || bush.set(cell(s.x, s.z), []).get(cell(s.x, s.z))).push(s)
+  const soft = (x, z) => {
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const s of bush.get(cell(x + a * 2, z + b * 2)) || []) if (Math.hypot(x - s.x, z - s.z) < 0.42 * s.s + 0.15) return true
+    return meadowAt(x, z)?.k > 0.4
+  }
+  const deck = (x, z) => BRIDGES.some(B => { const ux = (B.b.x - B.a.x) / B.len, uz = (B.b.z - B.a.z) / B.len, al = (x - B.a.x) * ux + (z - B.a.z) * uz; return al > -0.3 && al < B.len + 0.3 && Math.abs((x - B.a.x) * uz - (z - B.a.z) * ux) < 0.4 })
+  friends.state.fixPath = P => world.safePath(P, soft, deck)
+  friends.state.groundAt = (x, z, y) => world.ground(x, z, y + 0.3)
+  friends.state.free = (x, z) => {
+    if (!deck(x, z) && !world.clear(x, z, 0.15)) return false
+    for (const a of cast.actors) if (a.shown !== false && !a.lap && !a.ghost && Math.abs(a.x - x) < 0.6 && Math.abs(a.z - z) < 0.6 && Math.hypot(a.x - x, a.z - z) < (a.kind === 'macaque-kid' ? 0.4 : 0.48)) return false      // 两个身子半径加起来
+    return true
+  }
+}
 const beach = makeBeach({ scene, grain, cast, world, bits })   // 第十轮：沙滩乐园
 const wetland = makeWetland({ scene, grain, world, bits })      // 第十轮：候鸟湿地
 const meadows = makeMeadows({ scene, grain, islandY, world })
@@ -424,7 +441,7 @@ function step(dt) {
     if (me.diving !== wasUnder) { wasUnder = me.diving; scene.traverse(o => { if (o.name === 'mist') o.layers.set(me.diving ? 31 : 0) }) }
     cast.group.visible = herd.group.visible = !me.diving       // 潜水时水面上的猴子不画，不然只看得见半截身子
     gear.update(dt, weather.rain, night); reef.update(dt, me, player.camera, night)
-    grain.wet.value = weather.wetness; grain.me.set(me.x, me.y, me.z, me.on ? 1 : 0); grain.pals.forEach((v, i) => { const p = herd.pals[i]; if (p && p.root && p.root.visible) v.set(p.x, p.y, p.z, 1); else v.w = 0 })
+    grain.wet.value = weather.wetness; if (me.on) grain.me.set(me.x, me.y, me.z, 1); else grain.me.set(punch.position.x, punch.position.y, punch.position.z, friends.state.where === 'walking' || friends.state.where === 'flying' ? 1 : 0.7)      // 自己散步时花草也从他身边分开; grain.pals.forEach((v, i) => { const p = herd.pals[i]; if (p && p.root && p.root.visible) v.set(p.x, p.y, p.z, 1); else v.w = 0 })
     snacks.update(dt, night, season, pixelsPerUnit)
     lotus.update(dt, night, season, controls.target, me)
     const p = punch.position, v = Math.hypot(p.x - was.x, p.z - was.z) / Math.max(dt, 1e-3); was.x = p.x; was.z = p.z

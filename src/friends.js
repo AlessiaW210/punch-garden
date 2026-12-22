@@ -166,6 +166,9 @@ export function makeFriends(scene, home) {
   }
 
   function startWalk(path, goal) {
+    // 第十一轮：老路线先过一遍，被墙、栏杆、灯杆、树干、灌木挡住的地方重新找路绕过去（main.js 给 fixPath）
+    if (S.fixPath) { const r = path.rest; path = S.fixPath(path); path.rest = path.rest || r }
+    S.off = 0; S.offWant = 0
     S.nextRest = path.rest || null
     S.drag = roll() < 0.5          // 白天这一趟是抱着走，还是拖着走
     S.path = path
@@ -323,7 +326,16 @@ export function makeFriends(scene, home) {
       }
     } else if (S.where === 'walking') {
       const at = advance(SPEED * dt * (S.fading < 0 ? 0 : 1))
-      pair.position.set(at.x, walkY(at.x, at.z), at.z)
+      // 每一步也看看前面：路上临时站着一只猴子、一辆小车，往旁边让开一点，贴着边过去，过去了再回到路中间
+      let px = at.x, pz = at.z
+      if (S.free) {
+        const L = Math.hypot(at.dx, at.dz) || 1, nx = at.dz / L, nz = -at.dx / L, ax = at.x + at.dx / L * 0.25, az = at.z + at.dz / L * 0.25
+        if (S.free(ax + nx * S.offWant, az + nz * S.offWant)) { if (Math.abs(S.offWant) > 0.01 && S.free(ax, az) && S.free(at.x, at.z)) S.offWant = 0 }
+        else for (const o of [0.22, -0.22, 0.4, -0.4, 0.58, -0.58]) if (S.free(ax + nx * o, az + nz * o) && S.free(at.x + nx * o, at.z + nz * o)) { S.offWant = o; break }
+        S.off += (S.offWant - S.off) * Math.min(1, dt * 5)
+        px = at.x + nx * S.off; pz = at.z + nz * S.off
+      }
+      pair.position.set(px, S.groundAt ? S.groundAt(px, pz, pair.position.y) : walkY(px, pz), pz)
       if (Math.hypot(at.dx, at.dz) > 1e-4) turnTo(Math.atan2(at.dx, at.dz), dt)
       if (dark) { P.play('walk', 0.4, STRIDE); O.play('walk', 0.4, STRIDE); oranGoal = ORAN.walk }
       else if (S.drag) { P.play('drag', 0.4, STRIDE); O.play('dragged', 0.4, STRIDE); oranGoal = ORAN.drag }
