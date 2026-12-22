@@ -26,7 +26,7 @@ function grainTexture(seed) {
   return tileTexture(bytes, SIZE)
 }
 
-const VERTEX_HEAD = 'uniform vec4 grainMe;\nvarying vec3 grainAt;\nvarying float grainUp;\n'
+const VERTEX_HEAD = 'uniform vec4 grainMe;\nuniform vec4 grainPals[3];\nvarying vec3 grainAt;\nvarying float grainUp;\n'
 const VERTEX_BODY = `#include <begin_vertex>
   vec4 grainP = vec4(position, 1.0);
   vec3 grainN = normal;
@@ -38,6 +38,8 @@ const VERTEX_BODY = `#include <begin_vertex>
     // 主角脚边的草伏下去，不把他的腿埋住
     vec3 tuftAt = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     float press = grainMe.w * smoothstep(0.62, 0.2, distance(tuftAt.xz, grainMe.xz)) * step(abs(tuftAt.y - grainMe.y), 0.6);
+    // 第十一轮：跟着 Punch 的三个小伙伴走过，花和草也让开，腿不被花埋住
+    for (int i = 0; i < 3; i++) press = max(press, grainPals[i].w * smoothstep(0.5, 0.16, distance(tuftAt.xz, grainPals[i].xz)) * step(abs(tuftAt.y - grainPals[i].y), 0.6));
     transformed.y *= 1.0 - 0.78 * press;
     transformed.xz *= 1.0 + 0.5 * press;
   #endif
@@ -108,7 +110,7 @@ const FRAGMENT_POOL = `if (grainPool > 0.0) {
 export function makeGrain(seed) {
   const grainMap = { value: grainTexture(seed) }, snow = { value: 0 }
   // 第三人称：从镜头 seeA 到主角 seeB 的一条线，seeA.w 是 1 才起作用
-  const wet = { value: 0 }, sky = { value: new T.Color(0xdde8f0) }, me = { value: new T.Vector4() }
+  const wet = { value: 0 }, sky = { value: new T.Color(0xdde8f0) }, me = { value: new T.Vector4() }, pals = { value: [new T.Vector4(), new T.Vector4(), new T.Vector4()] }
   const seeA = { value: new T.Vector4() }, seeB = { value: new T.Vector4() }
   function apply(material, kind = 'walls') {
     if (!material.isMeshLambertMaterial || material.transparent || material.userData.grained) return material
@@ -128,11 +130,12 @@ export function makeGrain(seed) {
       shader.uniforms.grainWet = wet
       shader.uniforms.grainSky = sky
       shader.uniforms.grainMe = me
+      shader.uniforms.grainPals = pals
       shader.uniforms.grainSeeB = seeB
       shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_BODY)
       shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader.replace('#include <color_fragment>', FRAGMENT_BODY).replace('#include <opaque_fragment>', FRAGMENT_POOL).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_TUFT\n totalEmissiveRadiance += diffuseColor.rgb * grainSky * 0.5;   // 花瓣和草叶透光，逆着光看也不发黑\n#endif')
     }
     return material
   }
-  return { apply, snow, wet, sky: sky.value, me: me.value, seeA: seeA.value, seeB: seeB.value, dispose: () => grainMap.value.dispose() }
+  return { apply, snow, wet, sky: sky.value, me: me.value, pals: pals.value, seeA: seeA.value, seeB: seeB.value, dispose: () => grainMap.value.dispose() }
 }

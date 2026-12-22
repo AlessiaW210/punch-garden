@@ -258,7 +258,7 @@ friends.state.sky = world
 /** 身边的猴子、小鸡小狗占多大地方：Punch 走到跟前会停住或绕开，不会从它们身上穿过去。 */
 function feelBodies() {
   const L = []
-  const near = (x, z) => Math.abs(x - me.x) < 3 && Math.abs(z - me.z) < 3
+  const near = (x, z) => Math.abs(x - me.x) < 4 && Math.abs(z - me.z) < 4
   for (const a of cast.actors) if (a.shown !== false && !a.lap && !a.ghost && near(a.x, a.z) && Math.abs(a.y - me.y) < 0.8) L.push({ x: a.x, z: a.z, r: a.kind === 'macaque-kid' ? 0.24 : 0.32 })
   for (const s of smalls) if (!s.held && near(s.x, s.z) && Math.abs(s.y - me.y) < 0.8) L.push({ x: s.x, z: s.z, r: 0.27 })
   for (const a of barn) for (const s of a.list) if (near(s.x, s.z) && Math.abs(s.y - me.y) < 0.6) L.push({ x: s.x, z: s.z, r: a.peck ? 0.16 : 0.24 })
@@ -424,7 +424,7 @@ function step(dt) {
     if (me.diving !== wasUnder) { wasUnder = me.diving; scene.traverse(o => { if (o.name === 'mist') o.layers.set(me.diving ? 31 : 0) }) }
     cast.group.visible = herd.group.visible = !me.diving       // 潜水时水面上的猴子不画，不然只看得见半截身子
     gear.update(dt, weather.rain, night); reef.update(dt, me, player.camera, night)
-    grain.wet.value = weather.wetness; grain.me.set(me.x, me.y, me.z, me.on ? 1 : 0)
+    grain.wet.value = weather.wetness; grain.me.set(me.x, me.y, me.z, me.on ? 1 : 0); grain.pals.forEach((v, i) => { const p = herd.pals[i]; if (p && p.root && p.root.visible) v.set(p.x, p.y, p.z, 1); else v.w = 0 })
     snacks.update(dt, night, season, pixelsPerUnit)
     lotus.update(dt, night, season, controls.target, me)
     const p = punch.position, v = Math.hypot(p.x - was.x, p.z - was.z) / Math.max(dt, 1e-3); was.x = p.x; was.z = p.z
@@ -512,7 +512,9 @@ me.onLeave = () => {
 document.getElementById('start-play').addEventListener('click', startPlay)
 document.getElementById('leave-play').addEventListener('click', () => me.leave())
 document.getElementById('peek').addEventListener('click', () => document.body.classList.toggle('peek'))
-for (const [id, f] of [['spot', () => me.spot()], ['no', me.sayNo], ['temper', me.temper], ['fight', () => me.onPlayFight()], ['oran', me.switchOran], ['sit', me.sitDown], ['jump', me.jump], ['pace', () => me.setPace(!me.running)]]) document.getElementById('do-' + id).addEventListener('click', () => f())
+for (const [id, f] of [['spot', () => me.spot()], ['no', me.sayNo], ['temper', me.temper], ['fight', () => me.onPlayFight()], ['oran', me.switchOran], ['sit', me.sitDown], ['pace', () => me.setPace(!me.running)]]) document.getElementById('do-' + id).addEventListener('click', () => f())
+// 跳的按钮：按下就跳，按住跳得高，轻点一下是小跳（第十一轮）
+{ const jb = document.getElementById('do-jump'); jb.addEventListener('pointerdown', e => { e.preventDefault(); jb.setPointerCapture(e.pointerId); me.jump() }); for (const k of ['pointerup', 'pointercancel']) jb.addEventListener(k, () => me.jumpUp()) }
 const tripList = document.getElementById('trips')
 for (const [name, end, only] of acts.trips) {
   const b = document.createElement('button')

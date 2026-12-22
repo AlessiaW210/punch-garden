@@ -10,6 +10,7 @@ import { ROAD_LINES, LAYOUT, FIELDS, pathDist, placeDist, riverDist, lakeDist, c
 import { mountainH } from './island.js'
 import { SPECIES, monkeyGeo, walkGeo, gaitMaterial } from './monkeys.js'
 import { fruit } from './troop.js'
+import { meadowAt } from './meadows.js'
 import { Kit } from './houses.js'
 
 const TAU = Math.PI * 2, pick = a => a[Math.floor(Math.random() * a.length)]
@@ -75,7 +76,7 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
   }
   // ---------- 满岛蹦跶的小家伙 ----------
   const packs = [], names = Object.keys(SPECIES)
-  const fine = (x, z) => pathDist(x, z) > 0.8 && placeDist(x, z).d > 1 && riverDist(x, z) > 4.5 && lakeDist(x, z).d > 1.2 && Math.hypot(x, z) > LAYOUT.garden + 2.5 && Math.hypot(x, z) < Math.min(LAYOUT.island - 8, coastR(x, z) - 13) && mountainH(x, z) < 5 && !FIELDS.some(F => Math.hypot(F.x - x, F.z - z) < 11) && !world.blocked(x, z)
+  const fine = (x, z) => !meadowAt(x, z) && pathDist(x, z) > 0.8 && placeDist(x, z).d > 1 && riverDist(x, z) > 4.5 && lakeDist(x, z).d > 1.2 && Math.hypot(x, z) > LAYOUT.garden + 2.5 && Math.hypot(x, z) < Math.min(LAYOUT.island - 8, coastR(x, z) - 13) && mountainH(x, z) < 5 && !FIELDS.some(F => Math.hypot(F.x - x, F.z - z) < 11) && !world.blocked(x, z)
   for (let k = 0; k < 1500 && packs.length < 42; k++) { const a = draw() * TAU, r = 19 + draw() * 78, x = Math.sin(a) * r, z = Math.cos(a) * r; if (!fine(x, z) || pathDist(x, z) > 11 || packs.some(p => Math.hypot(p.x - x, p.z - z) < 7)) continue; packs.push({ x, z, sp: names[packs.length % names.length], n: 3 + Math.floor(draw() * 3) }) }
   const by = {}, all = []
   packs.forEach(p => { p.next = 4 + draw() * 10; p.list = []; for (let i = 0; i < p.n; i++) { const b = { sp: p.sp, name: SPECIES[p.sp].name, p, i, x: p.x + i * 0.5, z: p.z, y: 0, gx: p.x, gz: p.z, t: draw() * 5, a: draw() * TAU, ph: draw() * 6, s: i === 0 ? 1.05 : 0.68 + 0.2 * draw(), mode: 'sit', v: 0, want: 0, up: 0, rear: 0, hi: 0 }; p.list.push(b); all.push(b); (by[p.sp] ||= []).push(b) } })
@@ -90,7 +91,8 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
   })
   const mt = new T.Matrix4(), none = new T.Matrix4().makeScale(0, 0, 0), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), s3 = new T.Vector3()
   const gap = d => ((d % TAU) + TAU + Math.PI) % TAU - Math.PI
-  const open = (x, z) => world.water(x, z) === null && !world.blocked(x, z)
+  // 第十一轮：小猴子不走进比它还高的花海里，免得只露出半截身子
+  const open = (x, z) => world.water(x, z) === null && !world.blocked(x, z) && !(meadowAt(x, z)?.k > 0.25)
   let t = 0, first = true
   function think(b, guest, near, night) {
     if (b.mate) { b.mate.mate = null; b.mate = null }
@@ -113,7 +115,14 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
     if (night < 0.7) for (const p of packs) if (Math.abs(p.x - focus.x) + Math.abs(p.z - focus.z) < reach) pair(p, dt)
     for (const { sit, go, gait, list } of flocks) {
       list.forEach((b, i) => {
-        if (!first && !b.held && Math.abs(b.x - focus.x) + Math.abs(b.z - focus.z) > reach) return
+        // 第十一轮：走出看护范围的先坐下歇着（只换一次坐姿），不再停在迈步的半空里像石像
+        if (!first && !b.held && Math.abs(b.x - focus.x) + Math.abs(b.z - focus.z) > reach) {
+          if (b.parked) return
+          b.parked = true; b.mode = 'sit'; if (b.mate) { b.mate.mate = null; if (b.mate.mode === 'meet' || b.mate.mode === 'tussle') b.mate.mode = 'sit' } b.mate = null; b.v = 0; b.walks = false; b.rear = 0; b.t = 2 + Math.random() * 4
+          mt.compose(v.set(b.x, b.y, b.z), q.setFromEuler(e.set(0, b.a, 0, 'YXZ')), s3.setScalar(b.s)); sit.setMatrixAt(i, mt); go.setMatrixAt(i, none); sit.instanceMatrix.needsUpdate = go.instanceMatrix.needsUpdate = true
+          return
+        }
+        b.parked = false
         const near = guest ? Math.hypot(guest.x - b.x, guest.z - b.z) : 99
         let rear = 0, hop = 0, roll = 0, speed = 0, sway = 0
         if (b.held) { b.v = 0 }
@@ -162,6 +171,7 @@ export function makeHerd({ scene, grain, cast, world, bits }) {
   }
   out.small = all; out.walkers = walkers
   out.count = pals.length + walkers.length * 2 + all.length
-  out.update = (dt, night, lead, guest, quiet, focus, reach) => { t += dt; palStep(dt, lead, night, quiet); for (const w of walkers) { w.big.shown = w.kid.shown = night < 0.9; w.big.roams = w.kid.roams = false; if (Math.abs(w.big.x - focus.x) + Math.abs(w.big.z - focus.z) < reach * 1.6 || Math.random() < 0.1 || !w.big.y) walk(w, dt, guest) } roam(dt, focus, reach, guest, night) }
+  // 第十一轮：走路的一家人远处的也每帧走，不再十分之一的速度原地踏步
+  out.update = (dt, night, lead, guest, quiet, focus, reach) => { t += dt; palStep(dt, lead, night, quiet); for (const w of walkers) { w.big.shown = w.kid.shown = night < 0.9; w.big.roams = w.kid.roams = false; walk(w, dt, guest) } roam(dt, focus, reach, guest, night) }
   return out
 }

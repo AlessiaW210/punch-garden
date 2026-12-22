@@ -516,7 +516,7 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
       const an = a + 0.9 * Math.sin(t * 1.3), r = 0.18 + 0.035 * Math.sin(t * 8), push = 0.14 * Math.sin(t * 2.1)
       const mx = cx + Math.sin(a) * push, mz = cz + Math.cos(a) * push, q = Math.min(1, dt * 8)
       me.x += (mx - Math.sin(an) * r - me.x) * q; me.z += (mz - Math.cos(an) * r - me.z) * q; k.x += (mx + Math.sin(an) * r - k.x) * q; k.z += (mz + Math.cos(an) * r - k.z) * q
-      me.turn = an; k.turn = an + Math.PI; k.y = world.ground(k.x, k.z, k.y + 0.3)
+      const ease = t < 0.15 ? Math.min(1, dt * 14) : 1; me.turn += turnGap(an - me.turn) * ease; k.turn += turnGap(an + Math.PI - k.turn) * ease; k.y = world.ground(k.x, k.z, k.y + 0.3)
       me.play('wrestle', 1.5); k.play('wrestle', 1.35)
       if (Math.random() < dt * 4) bits.burst(cx, me.y + 0.04, cz, { kind: 'dust', n: 2, color: me.snow ? 0xffffff : 0xc8b890, speed: 0.6, up: 0.5, floor: me.y })
       if (Math.random() < dt * 0.5) (Math.random() < 0.5 ? me : k).say(pick(['嘿！', '哈！', '呀——', '不许挠痒痒！', '哎哟！']), 1)
@@ -577,8 +577,9 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
       let a = Math.atan2(h.x - me.x, h.z - me.z); const D = k.big ? 0.36 : 0.27
       me.say(pick(['来，抱一个。', '过来过来，抱抱。', '我可以抱抱你吗？'])); h.turn = a + Math.PI
       me.shot = { yaw: a + 1.35, pitch: 0.16, dist: 2.1 }
-      me.play('wave'); yield* wait(0.9)
-      yield* me.walkTo(h.x - Math.sin(a) * D, h.z - Math.cos(a) * D, { sec: 3 }); me.turn = a
+      // 第十一轮：不再先招手站 0.9 秒，按下就走过去；最后几步转过身面对面，4 到 6 帧转完，不一下子扭过去
+      yield* me.walkTo(h.x - Math.sin(a) * D, h.z - Math.cos(a) * D, { sec: 3 }); a = Math.atan2(h.x - me.x, h.z - me.z)
+      { let q = 0; while (q < 0.1) { const dt = yield; q += dt; const s = Math.min(1, dt * 16); me.turn += turnGap(a - me.turn) * s; if (h.turn !== undefined) h.turn += turnGap(a + Math.PI - h.turn) * s } }
       k.say(pick(['抱！', '你身上香香的。', '好呀！', '嘿嘿，抱紧一点。']), 2.4)
       if (k.big) k.play('hold')
       let t = 0
@@ -587,10 +588,12 @@ export function makeActs({ scene, me, ui, bits, world, stages, troop, mountains,
         // 贴在一起，轻轻左右晃
         const s = Math.min(1, t * 2), w = 0.07 * Math.sin(t * 2.2) * s
         me.play('stand_hug'); me.roll = w; me.pitch = 0.1 * s
-        if (k.big) { h.turn = a + Math.PI } else if (o.small) { h.roll = -w; h.tip = 0.16 * s; h.turn = a + Math.PI } else { h.play(h.kind ? 'cheer' : 'sit', 0.4) }
+        const ease = Math.min(1, dt * 14); me.turn += turnGap(a - me.turn) * ease
+        if (k.big) { h.turn += turnGap(a + Math.PI - h.turn) * ease } else if (o.small) { h.roll = -w; h.tip = 0.16 * s; h.turn += turnGap(a + Math.PI - h.turn) * ease } else { h.play(h.kind ? 'cheer' : 'sit', 0.4) }
         if (t > 2 && t - dt <= 2) me.say('♥', 2)
       }
-      me.roll = me.pitch = 0; k.say(pick(['下次还要抱。', 'Punch 最好了！', '你抱得好暖和。']), 2.6); k.play('cheer'); me.play('cheer'); yield* wait(1.8)
+      k.say(pick(['下次还要抱。', 'Punch 最好了！', '你抱得好暖和。']), 2.6); k.play('cheer'); me.play('cheer')
+      { let q = 0; while (q < 1.8) { const dt = yield; q += dt; const s = Math.min(1, dt * 10); me.roll -= me.roll * s; me.pitch -= me.pitch * s; if (o.small) { h.roll -= (h.roll || 0) * s; h.tip -= (h.tip || 0) * s } } }
     } finally { me.roll = me.pitch = 0; k.done() }
   }
   function* tagTime(o) {

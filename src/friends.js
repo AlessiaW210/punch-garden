@@ -126,6 +126,16 @@ export function makeFriends(scene, home) {
   // 来接他的老鹰，比天上飞的那几只大
   const eagle = oneBird('eagle'); eagle.scale.setScalar(1.95); eagle.visible = false; scene.add(eagle)
   let leaving = null, folding = 0
+  // 第十一轮：坐云、降落伞、骑老鹰时按跳，后面的路快快走完（快 3 倍）；回给 player.js 还剩几秒落地，快到了按的跳就留着，一落地就跳
+  const RUSH = 3
+  S.hurry = () => {
+    const F = S.fly; if (S.where !== 'flying' || !F) return 9
+    const was = F.rush; F.rush = true
+    if (F.down < 0) return 9
+    const left = ((F.way === 'chute' ? 6.2 : 7) - F.down) / RUSH
+    if (!was && S.speak) S.speak(F.way === 'chute' ? '收伞，下去啦！' : '老鹰，放我下去吧！')
+    return left
+  }
   S.landing = 'auto'                     // 'chute' 伞，'eagle' 老鹰，'auto' 随机
 
   const high = (x, z) => S.heightOf ? S.heightOf(x, z) : walkY(x, z)
@@ -219,7 +229,7 @@ export function makeFriends(scene, home) {
   /** 最后一段：彩虹伞晃着落，或者老鹰背着盘旋下来。 */
   function descend(dt, P, O) {
     const F = S.fly, chuteWay = F.way === 'chute', dur = chuteWay ? 6.2 : 7
-    F.down += dt
+    F.down += dt * (F.rush ? RUSH : 1)
     const t = Math.min(1, F.down / dur), gone = Math.max(0, 1 - F.down / 0.9)
     // 云一点点散掉
     cloud.visible = gone > 0.02; cloud.scale.setScalar(0.72 * Math.max(0.02, gone)); cloud.position.y -= dt * 0.15
@@ -282,7 +292,7 @@ export function makeFriends(scene, home) {
     else if (S.where === 'flying') {
       // 先在原地升起一点，再沿一条弯弯的弧线飞过去，最后慢慢落下
       const F = S.fly
-      F.t += dt / F.dur
+      F.t += dt / F.dur * (F.rush ? RUSH : 1)
       // 先离地一点点，挪到头顶空着的地方，直着升上去，到了高处才往前飞；到了落点上空再降到开伞的高度（第十轮）
       const t = Math.min(1, F.t), S1 = (a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
       const side = S1(0.01, 0.09), e = S1(0.2, 0.86), ux = F.from.x + (F.up.x - F.from.x) * side, uz = F.from.z + (F.up.z - F.from.z) * side

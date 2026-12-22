@@ -148,12 +148,20 @@ for (const L of LAKES) if (!L.pool) for (const R of RIVER_LINES) {
 // 草地网格：从高台墙脚一圈圈铺到岛边，靠里密、靠外疏。网格只算一次，画的和踩的是同一张（第八轮）。
 const RINGS = 300, SEG = 900, R0 = SIZE.stage + 0.1
 let land = null
+// 第十一轮：坡上的场地（秋千乐园、猴子村·朝阳）边上，草地原来会从铺好的地面里冒出来二十几厘米，站在那里的猴子腿就埋进草里。
+// 场地底下的草压到地面以下，出了场地再慢慢回到原来的高度
+let pads = null
+function underPads(x, z, y) {
+  pads ||= PLACES.map(p => ({ x: p.x, z: p.z, size: p.size, top: trueY(p.x, p.z) + 0.175 - 0.04 }))
+  for (const p of pads) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.size + 0.6) y = Math.min(y, p.top + Math.max(0, d - p.size) * 0.8) }
+  return y
+}
 function buildLand() {
   land = new Float32Array((RINGS + 1) * SEG * 3)
   let k = 0
   for (let i = 0; i <= RINGS; i++) {
     const r = R0 + (R - R0) * Math.pow(i / RINGS, 1.25)
-    for (let j = 0; j < SEG; j++) { const a = (j / SEG) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; land[k++] = x; land[k++] = trueY(x, z); land[k++] = z }
+    for (let j = 0; j < SEG; j++) { const a = (j / SEG) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; land[k++] = x; land[k++] = underPads(x, z, trueY(x, z)); land[k++] = z }
   }
 }
 /**

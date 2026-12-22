@@ -40,10 +40,13 @@ export function makeUI(root) {
   const actsBox = el('acts'), askBox = el('ask'), toastBox = el('toast')
   const KEYS = ['E', 'R', 'T', 'G']
   let actions = [], shownKey = '', toastLeft = 0, question = null
+  // 第十一轮：按 E R T G 时按钮还没出来（刚走到、上一件事刚做完），记住 0.1 秒（6 帧），按钮一出来就照办
+  let pending = null
 
   /** 现在站的地方能做的事：[{ id, label, run }]，最多四件。 */
   function setActions(list) {
     actions = list.slice(0, KEYS.length)
+    if (pending && actions[pending.i] && !question) { const a = actions[pending.i]; pending = null; setTimeout(() => a.run(), 0) }
     const key = actions.map(a => a.id + a.label).join('|')
     if (key === shownKey) return
     shownKey = key
@@ -58,6 +61,7 @@ export function makeUI(root) {
     if (question) { const i = Number(k) - 1; if (question.options[i] !== undefined) { pick(i); return true } }
     const i = KEYS.indexOf(k.toUpperCase())
     if (i >= 0 && actions[i] && !question) { actions[i].run(); return true }
+    if (i >= 0 && !question) pending = { i, left: 0.1 }
     return false
   }
   function pick(i) { const q = question; closeAsk(); if (q) q.value = i }
@@ -74,7 +78,7 @@ export function makeUI(root) {
     return question
   }
   function toast(text, sec = 3.2) { toastBox.textContent = text; toastBox.classList.add('open'); toastLeft = sec }
-  function update(dt) { if (toastLeft > 0 && (toastLeft -= dt) <= 0) toastBox.classList.remove('open') }
+  function update(dt) { if (pending && (pending.left -= dt) <= 0) pending = null; if (toastLeft > 0 && (toastLeft -= dt) <= 0) toastBox.classList.remove('open') }
 
   // 左下角的摇杆（触屏和鼠标都能用）：推到边上就是跑
   const stick = { x: 0, y: 0 }, pad = document.getElementById('stick'), knob = pad.firstElementChild
