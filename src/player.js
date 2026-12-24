@@ -475,6 +475,8 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
   let stale = false
   function control(dt, night) {
     const x0 = me.x, z0 = me.z
+    // 第十六轮：开场镜头在他前面；第一次推方向时镜头切到他身后，不然边走边绕，方向跟着转，他会绕圈
+    if (me.opening && wish()) { me.opening = false; cam.yaw = me.turn + Math.PI; cam.pitch = 0.3; cam.dist = 3.1 }
     me.night = night
     if (me.dizzy > 0) me.dizzy -= dt
     if (me.act) {
@@ -616,18 +618,22 @@ export function makePlayer({ scene, dom, friends, world, ui, bubbles, bits, grai
     if (me.on || !S.ready) return false
     const g = friends.group
     me.on = true
-    if (S.where === 'leaf' || S.fade < 1) {
-      // 从摇篮叶上下来：直接到树门口
+    // 第十六轮：Punch 在摇篮叶上（或正在神树上爬）时，不再从树门口、高草和树干中间开始，
+    //   改在神树下面螺旋坡的出口外面：开阔，背后就是神树。镜头先在他前面，看着他的脸
+    const fromTree = S.where === 'leaf' || S.where === 'climbing' || S.fade < 1
+    if (fromTree) {
       S.fade = 1; S.fading = 0
-      me.x = friends.door.x; me.z = friends.door.z
+      const sp = friends.spawn || friends.door
+      me.x = sp.x; me.z = sp.z
     } else { me.x = g.position.x; me.z = g.position.z }
-    me.y = world.ground(me.x, me.z); me.turn = g.rotation.y; me.vy = 0; me.air = false; me.speed = 0; me.oran = 'hug'
+    me.y = world.ground(me.x, me.z); me.turn = fromTree && friends.spawn ? friends.spawn.turn : g.rotation.y; me.vy = 0; me.air = false; me.speed = 0; me.oran = 'hug'
     if (S.where !== 'flying') S.where = 'free'
     S.control = control
     S.heightOf = (x, z) => world.ground(x, z)
     S.speak = text => me.say(text, 3)
     S.landed = end => { me.x = end.x; me.z = end.z; me.y = world.ground(end.x, end.z); me.turn = end.turn ?? me.turn; S.where = 'free'; cam.yaw = me.turn + Math.PI; if (end.walk) go = { ...end.walk, run: false, left: 12, ways: world.route(me.x, me.z, end.walk.x, end.walk.z) } }
-    cam.yaw = me.turn + Math.PI; cam.pitch = 0.3; cam.dist = cam.real = 3.1
+    // 开场：镜头在 Punch 前面偏一点，看得见他的脸；一走起来镜头会慢慢绕到他身后
+    cam.yaw = me.turn + 0.5; cam.pitch = 0.18; cam.dist = cam.real = 2.6; me.opening = true
     tidy(); follow(0, true)
     return true
   }

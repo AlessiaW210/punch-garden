@@ -12,6 +12,7 @@
 import * as T from 'three'
 import { loadModel } from './models.js'
 import { makeLife } from './life.js'
+import { addFur } from './fur.js'
 import { STANDING } from './cast.js'
 import { rng, glowTexture } from './kit/tools.js'
 import { walkY, restSpot, treeToPlace, placeToPlace, placeToTree, nextPlace } from './routes.js'
@@ -31,7 +32,7 @@ const REST = { day: 22, night: 30 }   // 到一块地方歇多久（秒）
 // 奥兰在 Punch 身边的位置（Punch 自己的坐标，面朝 +z）
 const ORAN = {
   hug: { pos: [0, 0.02, 0.2], turn: Math.PI, scale: 0.72 },       // 抱在怀里，脸贴着 Punch
-  carry: { pos: [0, 0.31, 0.2], turn: Math.PI, scale: 0.6 },       // 走着的时候抱在胸口，脚离地（第十轮）
+  carry: { pos: [0, 0.22, 0.22], turn: Math.PI, scale: 0.6 },      // 走着的时候抱在胸口，脚离地（第十轮；第十六轮 Punch 头大了，奥兰往下一点，不挡他的脸）
   side: { pos: [0.4, 0, 0.04], turn: -0.5, scale: 0.85 },         // 坐在旁边，侧过身对着 Punch
   walk: { pos: [0.42, 0, 0.0], turn: 0, scale: 0.85 },            // 并排走
   drag: { pos: [0.3, 0, -0.52], turn: 0.15, scale: 0.8 },         // 白天被 Punch 拽着一只手拖在身后
@@ -47,6 +48,8 @@ function prepare(gltf, how) {
     o.frustumCulled = false
     o.material = new T.MeshLambertMaterial({ vertexColors: true })
   })
+  // 第十六轮：Punch 身上长毛，奥兰身上一层短短的绒（见 fur.js）
+  if (how.fur) { const bodies = []; root.traverse(o => { if (o.isSkinnedMesh) bodies.push(o) }); for (const b of bodies) addFur(b, how.fur) }
   const mixer = new T.AnimationMixer(root)
   const clips = Object.fromEntries(gltf.animations.map(c => [c.name, c]))
   let current = null
@@ -84,8 +87,8 @@ export function makeFriends(scene, home) {
 
   Promise.all([loadModel('punch'), loadModel('oran')]).then(([p, o]) => {
     // Punch：很好奇，眼睛闲不住，宝宝呼吸快；奥兰白天是玩具，手脚软软地甩
-    S.punch = prepare(p, { seed: 2025, curious: 0.95, tempo: 1.15, fidget: 0.9, breath: 0.7 })
-    S.oran = prepare(o, { seed: 59, curious: 0.5, tempo: 0.8, fidget: 0.4, breath: 0.3, dangly: true })
+    S.punch = prepare(p, { seed: 2025, curious: 0.95, tempo: 1.15, fidget: 0.9, breath: 0.7, fur: { layers: 20, len: 0.017, dense: 190, mask: 'monkey' } })
+    S.oran = prepare(o, { seed: 59, curious: 0.5, tempo: 0.8, fidget: 0.4, breath: 0.3, dangly: true, fur: { layers: 6, len: 0.008, dense: 220, mask: 'plush' } })
     pair.add(S.punch.root, S.oran.root)
     S.ready = true
   }).catch(e => console.error('Punch 和奥兰没有载入', e))

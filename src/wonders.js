@@ -646,8 +646,10 @@ export function mansionSky(cx, cy, cz, seed = 7) {
     const k = Math.max(0, (night - 0.35) / 0.65)
     starMat.opacity = layer === 'off' ? 0 : k
     lineMat.opacity = layer === 'off' ? 0 : 0.62 * k
-    dustMat.opacity = Math.min(1, k * (0.34 + 0.15 * Math.sin(t * 1.3)) * boost)
-    brightMat.opacity = Math.min(1, k * (0.42 + 0.16 * Math.sin(t * 2.3)) * boost)
+    // 第十六轮：关掉星图时满天的小星星也收起来（俯看全岛时它们浮在地面上方，像萤火虫，不像天上）
+    const on = layer === 'off' ? 0 : 1
+    dustMat.opacity = on * Math.min(1, k * (0.34 + 0.15 * Math.sin(t * 1.3)) * boost)
+    brightMat.opacity = on * Math.min(1, k * (0.42 + 0.16 * Math.sin(t * 2.3)) * boost)
     starMat.size = (near ? 170 : 15) * (1 + 0.1 * Math.sin(t * 2.1)) * (0.85 + 0.15 * boost)
     brightMat.size = 4.5 * boost
     group.visible = k > 0.01

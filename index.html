@@ -12,6 +12,10 @@
     background: rgba(255, 250, 240, 0.78); border-radius: 14px; padding: 12px 14px; color: #4a3b2a;
     box-shadow: 0 4px 18px rgba(40, 30, 20, 0.15); backdrop-filter: blur(6px); font-size: 13px; }
   #panel h1 { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+  /* 第十六轮：面板默认收起，只留标题、钟和「和 Punch 一起走」 */
+  #more { display: flex; flex-direction: column; gap: 8px; } .folded #more { display: none; }
+  #fold { background: transparent; color: #8a7a62; padding: 2px 4px; text-align: left; } #fold:hover { color: #4a3b2a; }
+  #start-play { font-size: 15px; padding: 10px 14px; }
   .row { display: flex; gap: 6px; align-items: center; }
   .row span { width: 34px; color: #7a6a55; }
   button { border: 0; border-radius: 8px; padding: 5px 10px; background: #efe5d2; color: #4a3b2a; cursor: pointer; font: inherit; }
@@ -114,6 +118,8 @@
   <h1>Punch 的空中花园 · 香蕉神树</h1>
   <div id="clock">春</div>
   <button id="start-play" class="watch">和 Punch 一起走（第三人称）</button>
+  <button id="fold" aria-expanded="false">更多：时间、天气、去哪里 ▾</button>
+  <div id="more">
   <input id="hour" type="range" min="0" max="23.99" step="0.05" value="7.5">
   <div class="row"><span>时间</span><button data-speed="pause">停</button><button data-speed="slow" class="on">慢慢过</button><button data-speed="fast">快快过</button></div>
   <div class="row"><span>四季</span><button data-season="spring">春</button><button data-season="summer">夏</button><button data-season="autumn">秋</button><button data-season="winter">冬</button></div>
@@ -121,11 +127,12 @@
   <div class="row watch"><span>转动</span><button id="spin" class="on">自己慢慢转</button></div>
   <div class="row watch"><span>比例</span><button id="punch" class="on">Punch</button></div>
   <div class="row"><span>声音</span><button data-sound="off" class="on">关</button><button data-sound="on">四季的声音</button></div>
-  <div class="row"><span>星图</span><button data-stars="off">关</button><button data-stars="lines">星座连线</button><button data-stars="names" class="on">连线和名字</button></div>
+  <div class="row"><span>星图</span><button data-stars="off">关</button><button data-stars="lines" class="on">星座连线</button><button data-stars="names">连线和名字</button></div>
   <div class="label watch">去哪里</div>
   <div id="places" class="watch"><button id="tour">三层推进</button><button id="follow">跟着 Punch 和奥兰</button></div>
   <div class="label watch">神奇的叶子（点一片，它会长大）</div>
   <div id="leaves" class="watch"></div>
+  </div>
 </div>
 <div id="card"><h2></h2><p></p></div>
 <div id="bubbles"></div>

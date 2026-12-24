@@ -170,6 +170,11 @@ const friends = makeFriends(scene, {
   seatTurn: -tree.magic.find(m => m.slot === cradle.info.slot).az + Math.PI / 2 + 0.5,
   door: { x: doorAt.x, z: doorAt.z },
 })
+// 第十六轮：一起走的起点。神树最下一段螺旋坡出口的外面，面朝外（背后是神树）
+{
+  const a = LAYOUT.ramps[2].a1, r = LAYOUT.garden * 0.8
+  friends.spawn = { x: T0.x + Math.sin(a) * r, z: T0.z + Math.cos(a) * r, turn: a }
+}
 const punch = friends.group
 
 // 名字牌：八块地方、各家各户和十四座山
@@ -307,6 +312,31 @@ for (const s of monkeys.spots) {
   for (let k = 1; k < 400; k++) { const a = k * 2.39996, r = 0.25 * Math.sqrt(k), x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r, g = world.ground(x, z, s.y + 1.5), v = world.water(x, z); if ((v === null || g > v + 0.02) && !world.blocked(x, z) && !monkeys.spots.some(o => o !== s && Math.hypot(o.x - x, o.z - z) < 0.45)) { s.x = x; s.z = z; s.y = g; break } }
 }
 for (const s of monkeys.spots) { const g = world.ground(s.x, s.z, s.y + 0.5); if (Math.abs(g - s.y) < 0.5) s.y = Math.max(g, ...[[0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].map(([a, b]) => { const h = world.ground(s.x + a, s.z + b, s.y + 0.5); return h - g < 0.3 ? g + (h - g) * 0.8 : g })) }
+// 第十六轮：神树螺旋坡的两个口各立一座花拱门、两盏灯笼。以前坡口没有任何记号，找不到从神树下来的路
+{
+  const lampMat = new T.MeshBasicMaterial({ color: 0xffd38a }), wood = new T.MeshLambertMaterial({ color: 0x8a5a34 })
+  const petal = [0xf6a7c1, 0x6f9a3e, 0xfff1d6, 0x5d8a34, 0xffc861].map(c => new T.MeshLambertMaterial({ color: c }))
+  const dot = new T.SphereGeometry(0.032, 7, 5), post = new T.CylinderGeometry(0.045, 0.055, 1, 8), lamp = new T.BoxGeometry(0.13, 0.17, 0.13)
+  const arch = (a, r0, r1, y0) => {
+    const gr = new T.Group(), half = (r1 - r0) / 2 + 0.12, H = 1.05, rm = (r0 + r1) / 2
+    const x = T0.x + Math.sin(a) * rm, z = T0.z + Math.cos(a) * rm, y = Math.max(y0, world.ground(x, z, y0 + 0.5))
+    gr.position.set(x, y, z); gr.rotation.y = a - Math.PI / 2
+    for (const s of [-1, 1]) {
+      const p = new T.Mesh(post, wood); p.scale.y = H; p.position.set(s * half, H / 2, 0); gr.add(p)
+      const l = new T.Mesh(lamp, lampMat); l.position.set(s * (half + 0.12), H * 0.62, 0); gr.add(l)
+      const hook = new T.Mesh(post, wood); hook.scale.set(0.5, 0.14, 0.5); hook.rotation.z = Math.PI / 2; hook.position.set(s * (half + 0.06), H * 0.74, 0); gr.add(hook)
+    }
+    const top = new T.Mesh(new T.TorusGeometry(half, 0.05, 6, 20, Math.PI), wood); top.position.y = H; gr.add(top)
+    // 拱上缠一圈小花和叶子（以前的花球太大，像圣诞挂球）
+    for (let i = 0; i <= 40; i++) { const t = i / 40 * Math.PI, k = (i * 0.618) % 1, f = new T.Mesh(dot, petal[i % 5]); f.position.set(Math.cos(t) * (half + (k - 0.5) * 0.06), H + Math.sin(t) * (half + (k - 0.5) * 0.06), (k - 0.5) * 0.1); f.scale.setScalar(0.7 + 0.6 * k); gr.add(f) }
+    gr.traverse(o => { if (o.isMesh) o.castShadow = true })
+    scene.add(gr)
+    for (const s of [-1, 1]) world.addCircle({ x: x + Math.cos(gr.rotation.y) * s * half, z: z - Math.sin(gr.rotation.y) * s * half, r: 0.08 })
+  }
+  const top = LAYOUT.ramps[0], low = LAYOUT.ramps[2]
+  arch(top.a0 + 0.06, top.r0, top.r1, top.y0)
+  arch(low.a1 - 0.06, low.r0, low.r1, low.y1)
+}
 cast.env.world = world
 // 第十三轮：生命感要知道的几件事。Punch 的头在哪（别的猴子会看他）；Punch 想看什么；他是不是站在地上
 {
@@ -578,6 +608,7 @@ function startPlay() {
   card.classList.remove('open')
   document.body.classList.add('playing')
   ui.toast('你和 Punch 一起走。WASD 或摇杆走路，拖动画面转头看', 6)
+  starApply()
 }
 me.onLeave = () => {
   document.body.classList.remove('playing', 'peek')
@@ -585,8 +616,17 @@ me.onLeave = () => {
   camera.zoom = Math.max(2.4, before.zoom); camera.updateProjectionMatrix()
   const dir = new T.Vector3(0, 0, DIST).applyAxisAngle(new T.Vector3(1, 0, 0), -0.55).applyAxisAngle(new T.Vector3(0, 1, 0), player.cam.yaw)
   controls.target.copy(punch.position); camera.position.copy(controls.target).add(dir)
+  starApply()
 }
 document.getElementById('start-play').addEventListener('click', startPlay)
+// 第十六轮：面板默认收起；点「更多」展开，记住你的选择
+{
+  const fb = document.getElementById('fold'), key = 'punch-panel-open'
+  const set = open => { document.body.classList.toggle('folded', !open); fb.setAttribute('aria-expanded', open); fb.textContent = open ? '收起 ▴' : '更多：时间、天气、去哪里 ▾'; try { localStorage.setItem(key, open ? '1' : '') } catch {} }
+  let open0 = false; try { open0 = !!localStorage.getItem(key) } catch {}
+  set(open0)
+  fb.addEventListener('click', () => set(document.body.classList.contains('folded')))
+}
 document.getElementById('leave-play').addEventListener('click', () => me.leave())
 document.getElementById('peek').addEventListener('click', () => document.body.classList.toggle('peek'))
 for (const [id, f] of [['spot', () => me.spot()], ['no', me.sayNo], ['temper', me.temper], ['fight', () => me.onPlayFight()], ['oran', me.switchOran], ['sit', me.sitDown], ['pace', () => me.setPace(!me.running)]]) document.getElementById('do-' + id).addEventListener('click', () => f())
@@ -779,21 +819,24 @@ function runTour(dt) {
 }
 document.getElementById('tour').addEventListener('click', startTour)
 // 观星台的星图：三个图层，关掉、只看星座连线、连线加二十八宿的名字（名字只在夜里出来）
+// 第十六轮：星宿只挂在天上。俯看全岛时镜头朝下，看不到天，星图画在地面上方只像贴的标签，所以那时不显示；
+//   跟着 Punch 走、抬头才看得到。名字默认不出来，选「连线和名字」才有。
+//   俯看全岛时点星图：天黑下来，Punch 到观星台上，镜头抬起来看满天星宿
+let starPick = 'lines'
+const starApply = () => { const k = me.on ? starPick : 'off'; houses.setStarLayer(k); labels.setGroup('mansions', me.on && starPick === 'names') }
 document.querySelectorAll('[data-stars]').forEach(b => b.addEventListener('click', () => {
-  houses.setStarLayer(b.dataset.stars)
-  labels.setGroup('mansions', b.dataset.stars === 'names')
+  starPick = b.dataset.stars
   document.querySelectorAll('[data-stars]').forEach(x => x.classList.toggle('on', x === b))
-  // 第十二轮：点了连线或名字，镜头立刻退远，整片星图一眼看全；白天星图不亮，顺手把时间拨到晚上九点
-  if (b.dataset.stars !== 'off' && !me.on) {
+  if (starPick !== 'off') {
     if (night < 0.5) { clock.setHour(21); applyLight() }
-    const p = PLACES.find(q => q.id === 'stars')
-    setFollow(false); mapView.free = false; picked = 'stars'
-    flight = { from: controls.target.clone(), to: new T.Vector3(p.x, islandY(p.x, p.z) + 1, p.z), zoom0: camera.zoom, zoom1: 0.2, t: 0, polar: 0.12 }
-    pickedAt = flight.to.clone()
-    if (controls.autoRotate) spinTo(false)
+    if (!me.on) startPlay()
+    const p = PLACES.find(q => q.id === 'stars'), S = friends.state
+    if (me.on && S.landed && Math.hypot(me.x - p.x, me.z - p.z) > 6) S.landed({ x: p.x, z: p.z + 2, turn: Math.PI })
+    if (me.on) { player.cam.pitch = -0.75; player.cam.dist = 2.2; player.cam.touched = 6 }
   }
+  starApply()
 }))
-labels.setGroup('mansions', true)
+starApply()
 
 // ---------- 一眼找到 Punch（第八轮） ----------
 // 俯看全岛时，一个小牌子一直指着他；他在画面外，牌子就停在边上，箭头指着他的方向。点一下飞过去跟着

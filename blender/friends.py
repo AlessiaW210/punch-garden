@@ -236,10 +236,20 @@ P_FACE = lin('f0b4aa'); P_FACE_RIM = lin('cf9c94'); P_EAR = lin('dca094'); P_EYE
 P_NOSE = lin('c07c76')
 
 
+# 第十六轮：Punch 要可爱。大猴子一家照旧写实，只有 Punch 用宝宝的样子：头大一点，眼睛大而亮、往下放，
+#   粉色的脸大一圈，口鼻更短，肚子圆，毛色浅一点暖一点（在花园的光里以前看着像灰橡皮泥）
+CUTE = 0.0
+P_CUTE = ('a8937f', '806f60', 'c4b29e', 'f0a092', 'd68a80')
+
+
 def build_punch(S=1.0, hf=1.0, tint=None, name='Punch'):
     """S：整体大小；hf：头相对身子的大小（大猴子头小一些）；tint：换一套毛色和脸色。"""
-    global P_FUR, P_DARK, P_LIGHT, P_FACE, P_FACE_RIM
+    global P_FUR, P_DARK, P_LIGHT, P_FACE, P_FACE_RIM, CUTE
     keep = (P_FUR, P_DARK, P_LIGHT, P_FACE, P_FACE_RIM)
+    CUTE = 1.0 if name == 'Punch' else 0.0
+    if CUTE:
+        hf = 1.13
+        tint = P_CUTE
     if tint:
         P_FUR, P_DARK, P_LIGHT, P_FACE, P_FACE_RIM = [lin(c) for c in tint]
     try:
@@ -258,17 +268,17 @@ def _build_punch(S, hf, name):
         v = HEAD_C + (v - HEAD_C) * hf
         return tuple(v * S)
     pts0 = [
-        ((0, 0, 0.36), 0.15, 0.13),     # 0 腰
+        ((0, -0.012 * CUTE, 0.36), 0.15 + 0.018 * CUTE, 0.13 + 0.022 * CUTE),     # 0 腰（可爱的 Punch 肚子圆一点）
         ((0, -0.01, 0.52), 0.165, 0.14),  # 1 胸
         ((0, 0, 0.67), 0.085),           # 2 脖子
         ((0, -0.01, 0.84), 0.16),        # 3 头（第十五轮：缩小藏在单独做的头球里）
         ((0, 0, 0.93), 0.07),            # 4 头顶
         ((0.12, 0, 0.62), 0.06),         # 5 左肩
         ((0.19, -0.03, 0.47), 0.05),     # 6 左肘
-        ((0.2, -0.07, 0.33), 0.043),     # 7 左手
+        ((0.2, -0.07, 0.33), 0.043 + 0.006 * CUTE),     # 7 左手
         ((-0.12, 0, 0.62), 0.06),
         ((-0.19, -0.03, 0.47), 0.05),
-        ((-0.2, -0.07, 0.33), 0.043),
+        ((-0.2, -0.07, 0.33), 0.043 + 0.006 * CUTE),
         ((0.085, 0, 0.32), 0.08),        # 11 左胯
         ((0.11, -0.05, 0.19), 0.066),    # 12 左膝
         ((0.11, 0, 0.06), 0.045),        # 13 左踝
@@ -299,10 +309,12 @@ def _build_punch(S, hf, name):
     def faceplane(q):
         return -0.168 + 1.3 * q.x * q.x + 0.9 * (q.z + 0.01) ** 2
     def facemask(q):
-        rx = 0.118 + 0.1 * max(0.0, q.z)                 # 上宽下窄，有一点心形
-        d = (q.x / rx) ** 2 + ((q.z + 0.012) / 0.118) ** 2
+        rx = 0.118 + 0.012 * CUTE + 0.1 * max(0.0, q.z)                 # 上宽下窄，有一点心形
+        d = (q.x / rx) ** 2 + ((q.z + 0.012) / (0.118 + 0.01 * CUTE)) ** 2
         return smooth(1.05, 0.75, d) * smooth(-0.04, -0.1, q.y)
-    EYES = [(0.044, 0.018), (-0.044, 0.018)]
+    EX, EZ = 0.044 + 0.006 * CUTE, 0.018 - 0.01 * CUTE        # 可爱的 Punch：两眼稍分开、放低（眼睛在脸的中线以下，看着更小更乖）
+    EYES = [(EX, EZ), (-EX, EZ)]
+    ER = 1 + 0.32 * CUTE
     # 头单独用一个细一些的球（身体的网格在头上太粗，整张脸只有二十几个顶点，压不平也画不细）。
     #   身体那一串点里的头缩小藏在里面
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1, location=(0, 0, 0))
@@ -311,12 +323,12 @@ def _build_punch(S, hf, name):
     from mathutils import noise
     for v in head.data.vertices:
         n0 = v.co.normalized()
-        q = Vector((n0.x * 0.2, n0.y * 0.19, n0.z * 0.19))
+        q = Vector((n0.x * (0.2 + 0.008 * CUTE), n0.y * 0.19, n0.z * (0.19 - 0.006 * CUTE)))   # 可爱的 Punch 头稍扁宽，像个小饭团
         w = facemask(q)
         q += n0 * 0.007 * (noise.noise(n0 * 9.0) * 0.8 + noise.noise(n0 * 23.0) * 0.4) * (1 - w)   # 毛蓬蓬的起伏，脸上没有
         yf = faceplane(q)
         for ex, ez in EYES:
-            yf += 0.011 * math.exp(-((q.x - ex) ** 2 + (q.z - ez) ** 2) / 0.028 ** 2)   # 眼窝
+            yf += 0.011 * math.exp(-((q.x - ex) ** 2 + (q.z - ez) ** 2) / (0.028 * ER) ** 2)   # 眼窝
         if q.y < yf:
             q.y += (yf - q.y) * w
         v.co = (HEAD_C + q * hf) * S
@@ -328,13 +340,13 @@ def _build_punch(S, hf, name):
         c = mixc(c, P_DARK, smooth(0.93, 1.0, z) * 0.35 + smooth(0.2, 0.8, n.y) * 0.25)                    # 头顶和背略深
         q = headq(co)
         rim = facemask(q * 0.82) * (1 - facemask(q))
-        c = mixc(c, P_LIGHT, rim * 0.8)                                                                        # 脸外一圈浅色的毛
+        c = mixc(c, P_LIGHT, rim * (0.8 - 0.3 * CUTE))                                                                        # 脸外一圈浅色的毛
         f = facemask(q)
         if f > 0:
             skin = mixc(P_FACE, P_FACE_RIM, smooth(-0.03, 0.03, q.z) * 0.7)                                    # 眼睛那一带深一点
             for ex, ez in EYES:
                 skin = mixc(skin, P_FACE_RIM, 0.6 * math.exp(-((q.x - ex) ** 2 + (q.z - ez) ** 2) / 0.034 ** 2))
-            c = mixc(c, skin, smooth(0.25, 0.6, f))
+            c = mixc(c, skin, smooth(0.25 - 0.1 * CUTE, 0.6 - 0.2 * CUTE, f))
         d = min((co - h).length for h in hands) / S
         c = mixc(c, P_SKIN, smooth(0.07, 0.03, d))                                                             # 手脚
         k = 0.92 + 0.16 * hash3(co * 40 / S) * (1 - f)
@@ -346,27 +358,29 @@ def _build_punch(S, hf, name):
         return (HEAD_C.x + qx, HEAD_C.y + qy, HEAD_C.z + qz)
     extras = [
         head,
-        B('eye.L', at(0.044, -0.150, 0.018), (0.028, 0.02, 0.027), P_EYE),
-        B('eye.R', at(-0.044, -0.150, 0.018), (0.028, 0.02, 0.027), P_EYE),
-        B('shine.L', at(0.052, -0.168, 0.028), (0.007, 0.004, 0.007), P_SHINE, detail=1),
-        B('shine.R', at(-0.036, -0.168, 0.028), (0.007, 0.004, 0.007), P_SHINE, detail=1),
-        B('bridge', at(0, -0.163, -0.014), (0.011, 0.006, 0.024), P_FACE),
-        # 口鼻：宽一点、扁一点，只往前一点点，和脸连成一片；鼻孔是两道斜斜的小缝，挨得很近
-        B('muzzle', at(0, -0.163, -0.05), (0.056, 0.022, 0.04), P_FACE),
-        B('nose.L', at(0.0055, -0.183, -0.03), (0.0045, 0.0025, 0.0028), P_NOSE, rot=(0, 0.5, 0), detail=1),
-        B('nose.R', at(-0.0055, -0.183, -0.03), (0.0045, 0.0025, 0.0028), P_NOSE, rot=(0, -0.5, 0), detail=1),
+        B('eye.L', at(EX, -0.150 + 0.002 * CUTE, EZ), (0.028 * ER, 0.02 * ER, 0.027 * ER), P_EYE, detail=3),
+        B('eye.R', at(-EX, -0.150 + 0.002 * CUTE, EZ), (0.028 * ER, 0.02 * ER, 0.027 * ER), P_EYE, detail=3),
+        # 眼睛里的光：一大一小两点，可爱的 Punch 大一些
+        B('shine.L', at(EX + 0.008 * ER, -0.168 - 0.004 * CUTE, EZ + 0.01 * ER), tuple(v * (1 + 0.5 * CUTE) for v in (0.007, 0.004, 0.007)), P_SHINE, detail=1),
+        B('shine.R', at(-EX + 0.008 * ER, -0.168 - 0.004 * CUTE, EZ + 0.01 * ER), tuple(v * (1 + 0.5 * CUTE) for v in (0.007, 0.004, 0.007)), P_SHINE, detail=1),
+        B('bridge', at(0, -0.163, -0.014 - 0.006 * CUTE), (0.011, 0.006, 0.024 - 0.008 * CUTE), P_FACE),
+        # 口鼻：宽一点、扁一点，只往前一点点，和脸连成一片；鼻孔是两道斜斜的小缝，挨得很近。可爱的 Punch 口鼻更小更短
+        B('muzzle', at(0, -0.163 + 0.004 * CUTE, -0.05 - 0.004 * CUTE), (0.056 - 0.012 * CUTE, 0.022 - 0.01 * CUTE, 0.04 - 0.008 * CUTE), P_FACE),
+        B('nose.L', at(0.0055 - 0.001 * CUTE, -0.183 + 0.009 * CUTE, -0.03 - 0.006 * CUTE), (0.0045 - 0.001 * CUTE, 0.0025, 0.0028 - 0.0008 * CUTE), P_NOSE, rot=(0, 0.5, 0), detail=1),
+        B('nose.R', at(-0.0055 + 0.001 * CUTE, -0.183 + 0.009 * CUTE, -0.03 - 0.006 * CUTE), (0.0045 - 0.001 * CUTE, 0.0025, 0.0028 - 0.0008 * CUTE), P_NOSE, rot=(0, -0.5, 0), detail=1),
         B('ear.L', (0.196, 0.0, 0.85), (0.014, 0.04, 0.048), P_EAR, rot=(0, 0, 0.5)),
         B('ear.R', (-0.196, 0.0, 0.85), (0.014, 0.04, 0.048), P_EAR, rot=(0, 0, -0.5)),
         B('earin.L', (0.2, -0.012, 0.848), (0.008, 0.026, 0.032), P_FACE_RIM, rot=(0, 0, 0.5)),
         B('earin.R', (-0.2, -0.012, 0.848), (0.008, 0.026, 0.032), P_FACE_RIM, rot=(0, 0, -0.5)),
     ]
     # 头顶一小撮软毛，往后梳，和身上同色（以前是一排黑色的尖刺）
-    for i in range(7):
+    for i in range(0 if CUTE else 7):          # 可爱的 Punch 不要这撮（花园里给他长了一层真的毛，见 src/fur.js）
         a = (i / 6 - 0.5) * 1.3
         x = math.sin(a) * 0.05
         extras.append(spike('tuft%d' % i, hs((x, 0.0, 1.015)), tuple(v * S * hf for v in (math.sin(a) * 0.02, 0.035, 0.03 - abs(a) * 0.008)), 0.022 * S * hf, P_FUR))
     # 嘴：口鼻下沿一道浅浅的、两头微微往上的弧线
-    extras.append(tube('mouth', [hs(p) for p in [at(-0.026, -0.181, -0.066), at(-0.01, -0.186, -0.071), at(0.01, -0.186, -0.071), at(0.026, -0.181, -0.066)]], 0.0024 * S * hf, P_NOSE))
+    mw, my, mz = 1 - 0.25 * CUTE, 0.011 * CUTE, -0.004 * CUTE
+    extras.append(tube('mouth', [hs(p) for p in [at(-0.026 * mw, -0.181 + my, -0.066 + mz), at(-0.01 * mw, -0.186 + my, -0.071 + mz), at(0.01 * mw, -0.186 + my, -0.071 + mz), at(0.026 * mw, -0.181 + my, -0.066 + mz)]], 0.0024 * S * hf, P_NOSE))
 
     bones = [
         ('root', (0, 0, 0), (0, 0, 0.1), None),
@@ -897,6 +911,16 @@ def make(name, build, poses, size=1.0):
             pose(rig, fn(0.25))
             bpy.context.view_layer.update()
             shoot(cam, os.path.join(PRE, f'{name}-{pname}.png'), 0.6)
+        if name == 'punch':
+            # 第十六轮：脸的特写，正面和侧前方各一张
+            pose(rig, funcs['stand'](0.25)); bpy.context.view_layer.update()
+            cam.data.ortho_scale = 0.55
+            for k, ang in (('front', 0.0), ('side', 0.7)):
+                cam.location = (math.sin(ang) * 4, -math.cos(ang) * 4, 0.9 * size)
+                cam.rotation_euler = (Vector((0, 0, 0.84 * size)) - Vector(cam.location)).to_track_quat('-Z', 'Y').to_euler()
+                bpy.context.scene.render.filepath = os.path.join(PRE, f'punch-face-{k}.png')
+                bpy.ops.render.render(write_still=True)
+            cam.data.ortho_scale = 1.35
     for pname, fn in funcs.items():
         record(rig, pname, cycle(fn), 48)
     export(body, rig, os.path.join(OUT, f'{name}.glb'))
@@ -904,6 +928,8 @@ def make(name, build, poses, size=1.0):
 
 
 make('punch', build_punch, punch_poses)
+if 'punch-only' in argv:
+    print('DONE'); raise SystemExit
 make('oran', build_oran, oran_poses)
 # Punch 的同类（第五轮）：日本猕猴一家。大猴子身子大、头相对小，毛色深一点，脸更红。
 MACAQUES = {

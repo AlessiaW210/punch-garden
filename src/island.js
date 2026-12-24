@@ -371,10 +371,11 @@ export function makeIsland(grain) {
     // 中间和路边密一些，远处疏一些
     if (draw() > 1.15 - r / R) continue
     q.setFromAxisAngle(new T.Vector3(0, 1, 0), draw() * 6.28)
-    const s = 0.8 + 0.9 * draw()
-    m.compose(at.set(x, islandY(x, z), z), q, sc.set(s, s * (0.8 + 0.6 * draw()), s))
+    // 第十六轮：草改矮、改浅。以前最高的一丛比 Punch 还高，颜色发黑，跟着他走时挡住他
+    const s = 0.6 + 0.55 * draw()
+    m.compose(at.set(x, islandY(x, z), z), q, sc.set(s * 1.1, s * (0.6 + 0.4 * draw()), s * 1.1))
     tufts.setMatrixAt(n, m)
-    tufts.setColorAt(n, shade.setScalar(0.75 + 0.4 * draw()))
+    tufts.setColorAt(n, shade.setScalar(0.92 + 0.28 * draw()))
     n++
   }
   tufts.count = n
