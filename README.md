@@ -49,6 +49,8 @@ python3 tools/serve.py 5178
 
 然后用浏览器打开 http://localhost:5178/ 。（不能直接双击 `index.html`，一定要经过这个小服务器。）
 
+**Mac 上更简单**：下载后双击 `启动花园.command`，浏览器会自动打开花园。第一次如果提示「无法验证开发者」，右键点它 → 打开。
+
 **操作**：
 - 鼠标左键拖动是移动，右键拖动是转动，滚轮是缩放。
 - 点左上角「和 Punch 一起走」：WASD 或摇杆走路，Shift 跑，空格跳，拖动画面转头。
@@ -74,9 +76,9 @@ python3 tools/serve.py 5178
 ## 文档
 
 - [CONTRIBUTING.md](CONTRIBUTING.md)：参与指南，包括运行、文件地图、常见修改和重新导出模型
-- [世界设定.md](世界设定.md)：花园的设定，以后的修改都以它为准
-- [更新记录.md](更新记录.md)：每一轮改了什么
-- [来源记录.md](来源记录.md)：每个文件的来源和许可
+- [世界设定.md](docs/世界设定.md)：花园的设定，以后的修改都以它为准
+- [更新记录.md](docs/更新记录.md)：每一轮改了什么
+- [来源记录.md](docs/来源记录.md)：每个文件的来源和许可
 
 ## 许可
 
@@ -104,7 +106,7 @@ cd punch-garden
 python3 tools/serve.py 5178
 ```
 
-Then open http://localhost:5178/ .
+Then open http://localhost:5178/ . On a Mac you can also double-click `启动花园.command` (right-click → Open the first time).
 
 **Help wanted:** I built this garden myself, and I'd love help in any of these areas:
 - **3D modeling and animation:** make Punch look more like the real baby macaque (face, eyes, fur, expressions, natural motion).

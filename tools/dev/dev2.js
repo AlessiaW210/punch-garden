@@ -1,6 +1,6 @@
 // 开发用：一次载入、停住自动循环。自己新写的。
 await new Promise(r => { const t = setInterval(() => { if (window.__garden && __garden.friends.state.ready) { clearInterval(t); r() } }, 200) })
-await import('/tools/dev.js?' + Date.now())
+await import('/tools/dev/dev.js?' + Date.now())
 await new Promise(r => setTimeout(r, 1200))
 window.m = __garden.me; window.g = __garden
 window.requestAnimationFrame = () => 0

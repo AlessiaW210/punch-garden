@@ -3,3 +3,6 @@
 .DS_Store
 __pycache__/
 *.blend1
+
+# 模型预览图：跑 blender/friends.py 时加 preview 就会生成，不放进仓库
+blender/preview/
