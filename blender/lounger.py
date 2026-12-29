@@ -1,4 +1,4 @@
-# 观星台的豪华大躺椅（第五轮）：在 Blender 里用脚本做，导出成 assets/lounger-*.glb。
+# 观星台的豪华大躺椅（第五轮）：在 Blender 里用脚本做，导出成 assets/models/glb/lounger-*.glb。
 # 跑法：/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/lounger.py -- <项目目录> [preview]
 # 样子：一张两个人也躺得下的贵妃榻。
 #   金色雕花的木底座，六条旋木短腿，底边一圈扇贝形的裙边；
@@ -12,8 +12,9 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ROOT = argv[0] if argv else os.getcwd()
 PREVIEW = 'preview' in argv
-OUT = os.path.join(ROOT, 'assets')
+OUT = os.path.join(ROOT, 'assets', 'models', 'glb')
 PRE = os.path.join(ROOT, 'blender', 'preview')
+os.makedirs(OUT, exist_ok=True)
 os.makedirs(PRE, exist_ok=True)
 
 
