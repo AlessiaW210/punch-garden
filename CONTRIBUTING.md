@@ -50,51 +50,36 @@
 
 | 位置 | 内容 |
 |---|---|
-| `index.html` | 页面、界面样式、左上角面板和按钮，加载 three.js |
-| `src/main.js` | 主程序：渲染器、相机、灯光、昼夜、每一帧的循环，把各部分组装起来，并接上面板按钮 |
-| `src/layout.js` | **位置表**：每块地方、路、神树在哪里。造型文件里不写坐标 |
-| `src/palette.js` | **颜色表**：造型文件里不写色值，颜色都从这里取 |
-| `src/scale.js` | **尺寸表**（Punch 站着约 0.55 高） |
-| `src/story.js` | 神奇叶子的名字和使命，改名字只改这里 |
-| `src/kit/` | 通用工具包：镜头后期（`post.js`）、水面、树叶、表面颗粒 |
-| `src/island.js`、`mountains.js`、`waters.js`、`clouds.js`、`sky.js`、`skydome.js` | 岛、山、江河湖海、云雾、天空 |
-| `src/stage.js`、`centre.js`、`banana.js`、`magic.js` | 中心高台、空中花园、香蕉神树、树上的神奇叶子 |
-| `src/places.js`、`houses.js`、`wonders.js`、`windmill.js`、`beach.js`、`wetland.js`、`reef.js`、`lotus.js` 等 | 各块地方和里面的东西 |
-| `src/trees.js`、`groves.js`、`flora.js`、`meadows.js`、`blooms.js`、`shrubs.js`、`sprays.js` | 树、林子、花、灌木 |
-| `src/seasons.js`、`seasonplay.js`、`drift.js`、`weather.js`、`shelter.js`、`clock.js` | 四季、飘落的东西、天气、躲雨、时间和节气 |
-| `src/friends.js` | Punch 和奥兰：载入模型、自己散步、爬神树、坐云 |
-| `src/fur.js` | Punch 和奥兰身上的毛（壳层毛） |
-| `src/life.js` | 叠在动作上的生命感：呼吸、视线、晃动、尾巴 |
-| `src/player.js` | 「和 Punch 一起走」：第三人称镜头、走、跑、跳、游泳 |
-| `src/acts.js`、`stages.js`、`ui.js` | Punch 能做的事、各地的布景和演员、屏幕上的提示 |
-| `src/world.js` | Punch 脚下的世界：地面高度、哪里挡路、找路 |
-| `src/troop.js`、`herd.js`、`cast.js`、`monkeys.js` | 岛上的猕猴一家和其他猴子 |
-| `src/mapview.js` | 看全岛时的鼠标、触控板和按钮操作 |
-| `src/sound.js` | 四季的声音，用浏览器的 WebAudio 现场合成 |
-| `src/models.js` | 读 `assets/models/*.js` 里打包好的模型 |
-| `assets/*.glb` | Blender 导出的模型 |
-| `assets/models/*.js` | 同样的模型，打包成网页用的格式（由 `tools/pack_models.py` 生成，不要手改） |
-| `blender/friends.py` | 生成 Punch、奥兰、猕猴一家的模型和全部动作 |
-| `blender/lounger.py` | 生成观星台的躺椅 |
-| `blender/preview/` | 模型的预览图（不在仓库里，生成模型时加 `preview` 会出来） |
-| `vendor/three/` | three.js 0.180.0（只放了用到的文件，见第七节） |
-| `tools/serve.py` | 本地小服务器 |
-| `tools/launch.py` | 双击启动用：找一个空的端口在后台开服务器，再打开浏览器 |
-| `tools/dev/` | 开发时在浏览器控制台里用的测试小工具（`dev.js`、`dev2.js`、`measure.js`），网页本身不引用 |
-| `README.md` | 项目介绍 |
-| `docs/更新记录.md` | 每一轮改了什么（技术记录） |
-| `LICENSE` | MIT 许可 |
-| `docs/screenshots/` | README 里的截图 |
-| `启动花园.command` | Mac 上双击就能打开花园 |
-| `.github/ISSUE_TEMPLATE/` | 提 Issue 时的模板 |
-| `docs/世界设定.md` | 花园的设定，以后改都以它为准 |
-| `docs/来源记录.md` | 每个文件的来源和许可 |
+| `index.html` | 网页入口、界面样式、three.js import map |
+| `src/core/` | 程序入口、渲染、模型加载、网格与光点工具 |
+| `src/config/` | 统一的位置、尺寸、颜色和故事设定 |
+| `src/characters/` | Punch、奥兰、猕猴家庭、其他猴子、毛发、动画和装备 |
+| `src/characters/legacy/` | 早期比例参考模型；不是现在的 Punch 主模型 |
+| `src/gameplay/` | 走路、互动、路线、地面与碰撞、季节玩法 |
+| `src/world/terrain/` | 岛、山、水域及地形起伏 |
+| `src/world/regions/` | 中心花园、村庄、乐园、湿地、潜水湾及其他景点 |
+| `src/world/architecture/` | 可复用房屋和路灯 |
+| `src/world/vegetation/` | 神树、树木、花、草、灌木 |
+| `src/environment/` | 天气、四季、时间、天空、鸟类、蝴蝶与环境效果 |
+| `src/ui/` | 操作面板、俯视地图、名字牌 |
+| `src/audio/` | 浏览器现场合成的声音 |
+| `src/kit/` | 桃源通用工具包（保留原结构与许可） |
+| `assets/models/glb/` | Blender 导出的可编辑 GLB 模型 |
+| `assets/models/embedded/` | 自动生成的网页模型数据，不要手改 |
+| `blender/` | 生成角色、动作和躺椅的 Python 脚本 |
+| `tools/` | 启动服务器、打包模型、开发调试 |
+| `tests/` | 运行前的路径和模型一致性检查 |
+| `vendor/three/` | 离线 three.js 0.180.0（MIT） |
+| `docs/` | 架构、建模、世界设定、素材来源、截图 |
+| `CHANGELOG.md` | 每一轮的技术更新 |
+| `.github/` | Issue 模板 |
+| `启动花园.command` | macOS 双击打开花园 |
 
-每个 `.js` 文件开头都有几行中文注释，说明它做什么、为什么这样做。
+完整模块说明见 [系统架构](docs/architecture.md)。角色模型的参与方式见 [建模指南](docs/modeling-guide.md)。每个源码文件开头仍保留原来的中文注释。
 
 ## 五、常见的修改
 
-**改位置、颜色、大小**：分别改 `src/layout.js`、`src/palette.js`、`src/scale.js`，保存后刷新浏览器。
+**改位置、颜色、大小**：分别改 `src/config/layout.js`、`src/config/palette.js`、`src/config/scale.js`，保存后刷新浏览器。
 
 **改某样东西的样子**：先在第四节的表里找到文件，或者在 `src/` 里搜它的中文名字，比如搜「风车」：
 ```bash
@@ -103,15 +88,17 @@ grep -rn "风车" src/
 
 **加一样新东西**：
 1. 在对应的造型文件里写一个函数，用小几何体拼出来，颜色写进顶点（照同文件里已有的例子写）。
-2. 位置写进 `layout.js`。
-3. 在 `main.js` 或 `places.js` 里调用它。
-4. 如果 Punch 不能穿过它，要在 `world.js` 的挡路地图里登记（搜 `addCircle`）。
+2. 位置写进 `src/config/layout.js`。
+3. 在 `src/core/main.js` 或 `src/world/regions/places.js` 里调用它。
+4. 如果 Punch 不能穿过它，要在 `src/gameplay/world.js` 的挡路地图里登记（搜 `addCircle`）。
 
 **看报错**：浏览器按 F12（Mac 是 Option+Cmd+I），打开「控制台」（Console），红字就是错误，会写出是哪个文件第几行。
 
 **在控制台里检查**：页面载入后，全局变量 `__garden` 里有场景（`scene`）、相机、Punch（`me`）、`friends`、`world` 等。例如在控制台输入 `__garden.me.x` 能看到 Punch 的位置。
 
 ## 六、改 Punch 和猴子的模型
+
+完整说明见 [建模指南](docs/modeling-guide.md)。
 
 需要 Blender（作者用的是 5.3.1；更老的版本没试过，Python 接口可能不同）。
 
@@ -141,7 +128,11 @@ three.js 0.180.0 已经放在 `vendor/three/` 里，页面不向任何外部网�
 
 **以后要用 three.js 别的附加模块**（比如某个新的 loader）：从 npm 包 `three@0.180.0` 的 `examples/jsm/` 里，把那个文件和它引用的文件按原来的路径复制到 `vendor/three/examples/jsm/` 下。漏了文件时，浏览器控制台会报 404，写出缺的是哪个。
 
+
 ## 八、分享给别人看
+
+提交修改前可运行 `python3 tests/check_paths.py`，检查模块导入、网页入口、Blender 导出路径及打包模型的一致性。此检查不替代浏览器里的实际试玩。
+
 
 整个文件夹都是静态文件，可以原样放到任何静态网页托管上，比如 GitHub Pages 或 Netlify。模型打包成了 `.js`，就是为了让不接受 `.glb` 文件的托管也能用。
 
@@ -150,8 +141,8 @@ three.js 0.180.0 已经放在 `vendor/three/` 里，页面不向任何外部网�
 ## 九、要遵守的规矩
 
 - **代码来源**：画法学自 Ethan Mollick 的开源游戏 Mossmere（MIT 许可），但项目里没有它的代码，全部是自己写的。以后也不要复制它的代码进来。
-- **记来源**：用到别人的素材或模型，先查许可，再在 `docs/来源记录.md` 加一行（来源、作者、许可）。CC BY 的素材要写作者名字。
-- **每次修改都记下来**：在 `docs/世界设定.md` 末尾加一节，用花园自己的口吻写这一次的变化；技术细节写进 `docs/更新记录.md`。
+- **记来源**：用到别人的素材或模型，先查许可，再在 `docs/asset-credits.md` 加一行（来源、作者、许可）。CC BY 的素材要写作者名字。
+- **每次修改都记下来**：在 `docs/world-design.md` 末尾加一节，用花园自己的口吻写这一次的变化；技术细节写进 `CHANGELOG.md`。
 - **设定的前提**：岛上所有猴子都和 Punch 友好相处，这个世界是为他建的安乐窝。
 - **性能**：电脑上一帧目前约 4 到 5 毫秒。加大量东西后，在第三人称和看全岛两种视角下都检查一下会不会卡。
 

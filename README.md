@@ -35,7 +35,7 @@ Punch 是日本市川市动植物园的一只小日本猕猴，2025 年 7 月出
 - **香蕉神树**：岛中央一棵巨大的香蕉树，种在层层叠叠的空中花园上，树上的每一片神奇叶子都有自己的使命。
 - **很多地方**：猴子村、花果山、水帘洞、美食天地、观星台、沙滩乐园、潜水湾、候鸟湿地、大风车……
 - **和 Punch 一起走**：用键盘或摇杆带着他走、跑、跳、游泳、划船，和其他小猴子抱抱、追着玩。
-- **不用一个素材文件**：树、房子、山、水、天空都是代码画出来的，四季的声音也是浏览器现场合成的。
+- **程序化场景与声音**：树、房子、山、水、天空都是代码画出来的，四季的声音也是浏览器现场合成的。角色模型则通过 Blender 制作，并包含在 `assets/models/`。
 
 ## 运行
 
@@ -75,10 +75,12 @@ python3 tools/serve.py 5178
 
 ## 文档
 
-- [CONTRIBUTING.md](CONTRIBUTING.md)：参与指南，包括运行、文件地图、常见修改和重新导出模型
-- [世界设定.md](docs/世界设定.md)：花园的设定，以后的修改都以它为准
-- [更新记录.md](docs/更新记录.md)：每一轮改了什么
-- [来源记录.md](docs/来源记录.md)：每个文件的来源和许可
+- [CONTRIBUTING.md](CONTRIBUTING.md)：参与指南，包括运行、常见修改和协作流程
+- [系统架构 · Architecture](docs/architecture.md)：按功能查找代码
+- [建模指南 · Modeling guide](docs/modeling-guide.md)：角色、骨骼、导出与打包
+- [世界设定 · World design](docs/world-design.md)：花园的设定，以后的修改都以它为准
+- [更新记录 · Changelog](CHANGELOG.md)：每一轮改了什么
+- [来源记录 · Asset credits](docs/asset-credits.md)：每个文件的来源和许可
 
 ## 许可
 
@@ -96,7 +98,7 @@ python3 tools/serve.py 5178
 
 **Why this garden?** I wanted to build him a place: a garden floating above the clouds, full of love and freedom, where he can heal. Here he is still a little monkey. He can roam the woods, drink from the streams, taste every wild fruit, watch the sunrise from the hilltops, and cuddle with friends in the snow. His plush friend Oran is a toy by day and comes alive at night.
 
-**What's inside:** four seasons (cherry blossoms, a lotus pond with boats, red maple forests, a snowy island), day and night, rain and rainbows, a giant banana tree at the center, a monkey village, a stargazing terrace, and many more places. You can walk with Punch using the keyboard or a joystick. Everything is drawn in code, and the seasonal sounds are synthesized in the browser. There are no asset files.
+**What's inside:** four seasons (cherry blossoms, a lotus pond with boats, red maple forests, a snowy island), day and night, rain and rainbows, a giant banana tree at the center, a monkey village, a stargazing terrace, and many more places. You can walk with Punch using the keyboard or a joystick. The scenery is drawn in code, and the seasonal sounds are synthesized in the browser. Blender-generated character models are included in `assets/models/`.
 
 **Run it:** you only need Python 3 and a browser. No internet connection and no install needed.
 
@@ -113,7 +115,7 @@ Then open http://localhost:5178/ . On a Mac you can also double-click `启动花
 - **Code:** performance, the mobile experience, new activities.
 - **Design:** a more ethereal island, the village, the interface.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to get started (in Chinese; the code comments are in Chinese too). Issues in English are welcome.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to get started, [Architecture](docs/architecture.md) for the source map, and [Modeling guide](docs/modeling-guide.md) for the character model workflow. The detailed guides and code comments are mostly in Chinese; issues and pull requests in English are welcome.
 
 **Credits:** built with the [Taoyuan skill](https://github.com/longzhudong/taoyuan-skill) by Longzhu Dong (whose drawing methods were learned from Ethan Mollick's [Mossmere](https://github.com/emollick/mossmere); no Mossmere code is included). Also built with Claude Code, [three.js](https://threejs.org/) and [Blender](https://www.blender.org/).
 

@@ -12,7 +12,7 @@ from mathutils import Vector, Matrix, Euler, Quaternion
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ROOT = argv[0] if argv else os.getcwd()
 PREVIEW = 'preview' in argv
-OUT = os.path.join(ROOT, 'assets')
+OUT = os.path.join(ROOT, 'assets', 'models', 'glb')
 PRE = os.path.join(ROOT, 'blender', 'preview')
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(PRE, exist_ok=True)
@@ -374,7 +374,7 @@ def _build_punch(S, hf, name):
         B('earin.R', (-0.2, -0.012, 0.848), (0.008, 0.026, 0.032), P_FACE_RIM, rot=(0, 0, -0.5)),
     ]
     # 头顶一小撮软毛，往后梳，和身上同色（以前是一排黑色的尖刺）
-    for i in range(0 if CUTE else 7):          # 可爱的 Punch 不要这撮（花园里给他长了一层真的毛，见 src/fur.js）
+    for i in range(0 if CUTE else 7):          # 可爱的 Punch 不要这撮（花园里给他长了一层真的毛，见 src/characters/fur.js）
         a = (i / 6 - 0.5) * 1.3
         x = math.sin(a) * 0.05
         extras.append(spike('tuft%d' % i, hs((x, 0.0, 1.015)), tuple(v * S * hf for v in (math.sin(a) * 0.02, 0.035, 0.03 - abs(a) * 0.008)), 0.022 * S * hf, P_FUR))
