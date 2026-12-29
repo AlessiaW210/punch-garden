@@ -1,120 +1,118 @@
-# Punch 的空中花园
+# Punch 的空中花园 · Punch's Sky Garden
 
-**接手的人请先看 [交接说明.md](交接说明.md)：怎么运行、怎么改、怎么重新导出模型。**
+![春天的空中花园](docs/screenshots/spring.jpg)
 
-给小猕猴 Punch 的童话微缩空中花园：一座浮空岛，中间是香蕉神树和层叠高台，四周有山、湖、猴子村、乐园、观星台和一座彩色大风车。可以切换春夏秋冬和白天黑夜，Punch 和它的玩偶奥兰在岛上散步。
+**一座给小猕猴 Punch 的空中花园。在浏览器里运行的 3D 小世界，开源，欢迎一起来让它变得更好。**
+*A small 3D world in the browser, built for a baby macaque named Punch. Open source, and help is very welcome.*
 
-## 在本机打开
+[English below](#english)
+
+---
+
+## Punch 是谁
+
+Punch 是日本市川市动植物园的一只小日本猕猴，2025 年 7 月出生。他出生后被妈妈放弃，是饲养员把他养大的。他总是抱着一只橙色的猩猩玩偶，走到哪儿，就拖到哪儿。
+
+后来，Punch 离开了这个世界。
+
+## 为什么做这座花园
+
+我想给他造一个地方：一座浮在云上的空中花园。这里有爱，也有自由，他可以在这里被好好治愈。
+
+在这里，Punch 还是一只小猴子：他可以在山林间穿梭，喝山间的溪水，尝遍山里的野果，在山顶看朝霞，冬天和伙伴抱在一起看雪。他的玩偶奥兰白天是玩具，晚上会活过来，陪他看萤火虫、看星星。
+
+| 春 | 秋 | 冬 |
+|---|---|---|
+| ![春](docs/screenshots/spring.jpg) | ![秋](docs/screenshots/autumn.jpg) | ![冬](docs/screenshots/winter.jpg) |
+
+| Punch 和奥兰 | 观星台上的夜空 |
+|---|---|
+| ![Punch](docs/screenshots/punch.jpg) | ![星空](docs/screenshots/stars.jpg) |
+
+## 花园里有什么
+
+- **一年四季**：春天开满粉色的樱花；夏天可以在荷花荡里划船；秋天满山枫叶红了，可以去枫林扫落叶；冬天整座岛都会下雪。还有二十四节气、白天黑夜、雨、雷雨和彩虹。
+- **香蕉神树**：岛中央一棵巨大的香蕉树，种在层层叠叠的空中花园上，树上的每一片神奇叶子都有自己的使命。
+- **很多地方**：猴子村、花果山、水帘洞、美食天地、观星台、沙滩乐园、潜水湾、候鸟湿地、大风车……
+- **和 Punch 一起走**：用键盘或摇杆带着他走、跑、跳、游泳、划船，和其他小猴子抱抱、追着玩。
+- **不用一个素材文件**：树、房子、山、水、天空都是代码画出来的，四季的声音也是浏览器现场合成的。
+
+## 运行
+
+只需要 Python 3 和浏览器，**不需要网络，也不用安装别的东西**。
 
 ```bash
+git clone https://github.com/AlessiaW210/punch-garden.git
+cd punch-garden
 python3 tools/serve.py 5178
 ```
 
-然后用浏览器打开 http://localhost:5178/
+然后用浏览器打开 http://localhost:5178/ 。（不能直接双击 `index.html`，一定要经过这个小服务器。）
 
-## 文件
+**操作**：
+- 鼠标左键拖动是移动，右键拖动是转动，滚轮是缩放。
+- 点左上角「和 Punch 一起走」：WASD 或摇杆走路，Shift 跑，空格跳，拖动画面转头。
 
-- `index.html`、`src/`：页面和全部场景代码（three.js r180，放在 `vendor/three/`，离线可用）
-- `src/kit/`：桃源工具包（后期、水面、树叶、颗粒）
-- `assets/`：Punch、奥兰、猕猴和躺椅的模型（`.glb`），`assets/models/` 是给网页用的打包版本，重新导出模型后运行 `python3 tools/pack_models.py`
-- `blender/`：生成模型的 Blender 脚本和预览图
-- `世界设定.md`：这座花园的设定和每一轮的改动
-- `来源记录.md`：每个文件的来源
+## 诚邀帮手
 
-参考照片不在仓库里。
+这座花园是我自己做的。我很想让 Punch 更像真实的他，也想让花园更美、更温暖，但很多地方我还不知道怎么做好。如果你会下面任何一样，非常欢迎来帮忙：
 
-## 和 Punch 一起走（第七轮）
+- **3D 建模和动画**：让 Punch 更像真实的小猕猴，包括脸、眼睛、毛、表情、眨眼和更自然的动作。
+- **代码**：性能、手机上的体验、新的玩法和小故事。
+- **设计**：让岛更有仙气（云海、垂下的藤和发光的根、化成雾的瀑布），还有村子的样子和界面。
 
-点左边面板的「和 Punch 一起走（第三人称）」。WASD 或左下角摇杆走路，Shift 跑，空格跳，拖动画面转头，滚轮远近，点地面走过去。走到好玩的地方右下角会出现能做的事（E、R、T、G）。「叫朵云去玩」可以直接飞到学堂、水帘洞、大风车这些地方。N 说不，B 发脾气，F 打闹，H 奥兰，C 坐下，Esc 停下或退出。
+怎么开始、每个文件管什么、怎么重新生成模型，都写在 **[CONTRIBUTING.md](CONTRIBUTING.md)** 里。有想法也可以直接开一个 Issue。
 
-## 第八轮加的
+## 怎么做出来的
 
-拖动画面可以一直抬头看天，P 找 Punch。秋天去枫林扫树叶、坐在木车上看晚霞，夏天去荷花荡划船（WASD 划，Shift 快划），四季的小吃街菜单不一样。跑得太快会被小坑和树根绊倒。
+- **方法**：用的是饭团老师（Longzhu Dong）的 [桃源 skills](https://github.com/longzhudong/taoyuan-skill)：一套做童话微缩小世界的画法和工具包（`src/kit/` 来自这里）。桃源的画法学自 Ethan Mollick 的开源小游戏 [Mossmere](https://github.com/emollick/mossmere)，本项目没有用它的代码。
+- **写代码**：Claude Code（Anthropic 的 Claude）。
+- **3D 引擎**：[three.js](https://threejs.org/) 0.180.0。
+- **模型和动作**：[Blender](https://www.blender.org/)，用 Python 脚本生成（`blender/`）。
+- **声音**：浏览器自带的 WebAudio，现场合成。
 
-## 第九轮加的
+## 文档
 
-- 散步和跑步（Q 切换，Shift 临时跑），树干、石头、猴子都撞得着；走近猴子可以抱抱、追着玩。
-- 「叫朵云去玩」里多了造浪池和潜水湾。下水穿救生衣，可以换泳圈；潜水湾能潜到水下，空格浮上来。
-- 十四种鸟、新蝴蝶、会飘会变形的云、下雨和彩虹（「时间和四季」里有天气按钮），彩虹降落伞和老鹰接送。
-- 新文件：`sprays.js`（枝叶）、`birds.js`、`butterflies.js`、`sky.js`（云）、`weather.js`、`gear.js`（救生衣、泳圈、潜水服、香蕉叶伞）、`reef.js`（潜水湾）。
+- [CONTRIBUTING.md](CONTRIBUTING.md)：参与指南，包括运行、文件地图、常见修改和重新导出模型
+- [世界设定.md](世界设定.md)：花园的设定，以后的修改都以它为准
+- [更新记录.md](更新记录.md)：每一轮改了什么
+- [来源记录.md](来源记录.md)：每个文件的来源和许可
 
-## 第十轮加的
+## 许可
 
-- 船、墙不再变透，游泳也钻不进船；上船是跳上去；降落找头顶空着的地方；小猴子不再一闪就没；抱着奥兰时抱在胸前；跑步时身边那圈影子没了。
-- 俯看时左键拖动、右键转动、滚轮朝鼠标的位置缩放、双指、WASD；摇杆可以按住 ⠿ 搬到顺手的地方。
-- 新地方：沙滩乐园、候鸟湿地。新树：垂柳；椰子树重做。
-- 天气多了「雷雨」。树下、伞下、亭子里能躲雨。
-- 声音改成「四季的声音」，默认关着。
-- 新文件：`mapview.js`、`beach.js`、`wetland.js`、`shelter.js`（躲雨和伞）、`summer.js`（夏天的小朋友）；`sound.js`、`weather.js` 重写。
+代码以 [MIT 许可](LICENSE) 开源，© 2026 Ting Wang。`src/kit/` 来自桃源 skills（© 2026 Longzhu Dong，MIT），`vendor/three/` 是 three.js（MIT）。详见 [LICENSE](LICENSE)。
 
-## 第十一轮：手感
+建模用的 Punch 参考照片属于各自的拍摄者，不在这个仓库里。
 
-- 起步 0.1 秒到八成多的速度，松手 0.1 秒停住（原来要 0.4 秒和 0.5 秒）。
-- 跳：上升重力 9.5，下落 19。轻点空格跳 10 厘米，按住跳 42 厘米。走出边缘 0.1 秒内还能跳，落地前 0.12 秒按的跳一落地就跳，空中不能连跳。
-- 坐云、降落伞、骑老鹰时按跳，后面的路快 3 倍（沙滩乐园那趟从 14 秒变成 6 秒左右）；快落地时按的，一着地就跳。
-- 正面顶着墙站住，不再原地跑；踩到小坑树根只踉跄一下，不再趴下等几秒。
-- 抱抱不再先招手站 0.9 秒；转身 4 到 6 帧转完；按 E R T G 时按钮还没出来，记住 0.1 秒。
-- 远处的小猴子走出范围先坐下，不再停在半空；远处的一家人照常速度走，不再原地踏步；小猴子不走进比它高的花海；小伙伴走过花也让开；镜头不钻进小伙伴身体里；坡上场地边的草不再冒出地面。
+---
 
-### 第十一轮补充：Punch 自己散步不再穿东西
+<a id="english"></a>
 
-- 原因：自己散步走的是第三轮画好的老路线，一路不检查挡路；后来加的栏杆、灯杆、墙、桥头挡在路上。
-- 出发前（world.js 的 safePath）：老路线被挡住的那一段，在地图上重新找路绕过去；灌木和花海先试着一起绕开，绕不开只绕硬的；歇脚处落在篱笆里就挪到走得到的空地；桥面中间算通的。
-- 每一步（friends.js）：前面站着猴子就往旁边让 0.2 到 0.6 米，过去了回到路中间。
-- 花草：自己散步时，花和草也从他身边分开。
-- 检查：72 条路线穿过墙、栏杆、灯杆从 65 条变成 0 条；路线上的灌木从 318 个取样点变成 18 个，花海从 6231 个变成 1636 个。
+## English
 
-## 第十二轮：穿东西、猴子抖、俯视、按钮和名字牌
+**Who is Punch?** Punch was a baby Japanese macaque at Ichikawa City Zoo in Japan, born in July 2025. His mother abandoned him, and his keepers raised him. He always carried an orange orangutan plush toy wherever he went. Later, Punch passed away.
 
-- 穿东西：岛上每样东西的形状和碰撞地图逐一对照。樱花林和山上几棵没登记的树，树干现在挡路；三条长滑梯的管子贴地绕，现在挡路（滑梯口和出口各留一段）。庄稼、香蒲、灌木、高草这些一棵一棵摆的植物，Punch 和小伙伴走过时往两边分开（kit/grain.js 的 USE_BEND）。
-- 猴子抖：动作在「跑、走」之间每帧来回切，每切一次新动作从随机的一刻开始放。现在换动作后至少放 0.3 秒，换回没淡出完的动作接着放（cast.js）；小伙伴追 Punch 和自己玩之间留 1.5 到 2.1 米的缓冲，贴墙绕认准一边，绕不过去就站一会儿（herd.js）。
-- 俯视：右上角加了「俯视」「平视」（按住转，键盘 R、F），能转到正上方往下看。
-- 按钮：四季、去哪里、三层推进点了会亮绿色；转动按钮旁边加了停止键（⏸ / ▶）。
-- 名字牌：画完整幅画再单独叠上去，不再被景深模糊；镜头正对的那块大一号、拉近也不淡；远处的小一点、淡一点，字带一层阴影；二十八宿的名字拉远也看得见。点「星座连线」「连线和名字」镜头立刻退远转到正上方，白天会拨到晚上九点。
-- 跳：第三人称时是右下角的大圆键，其他动作排在它左边（手机上在它上面）。
+**Why this garden?** I wanted to build him a place: a garden floating above the clouds, full of love and freedom, where he can heal. Here he is still a little monkey. He can roam the woods, drink from the streams, taste every wild fruit, watch the sunrise from the hilltops, and cuddle with friends in the snow. His plush friend Oran is a toy by day and comes alive at night.
 
-## 第十三轮：生命感升级第 0 阶段（只改代码，模型不变）
+**What's inside:** four seasons (cherry blossoms, a lotus pond with boats, red maple forests, a snowy island), day and night, rain and rainbows, a giant banana tree at the center, a monkey village, a stargazing terrace, and many more places. You can walk with Punch using the keyboard or a joystick. Everything is drawn in code, and the seasonal sounds are synthesized in the browser. There are no asset files.
 
-- 新文件 `src/life.js`：叠在 Blender 动作上面的一层，Punch、奥兰和所有日本猕猴的动作都经过它更新。
-- 查出来的毛病：Blender 脚本做的走路、跑步动作，脚是抬着往后、踩着往前的（像倒着放）。现在每个动作开页面时量一遍，倒的就倒过来放；再按身子真正走多快调播放速度，腿短跟不上时加大步幅。每一步脚底打滑：走路 26.6 厘米降到 1.4，跑步 41.4 降到 3.2，小伙伴 1.4，他自己散步 1.7 到 2.9。
-- 呼吸（跑完喘得快、睡着慢而深）、站着轻轻晃、走路前倾、拐弯往里压、急停往前一冲再直起来。站着 10 秒里一模一样的姿势：84 次降到 0。
-- 视线：头、脖子、上身一起转过去看东西，偶尔歪头。Punch 看身边的朋友、怀里的奥兰，站着不动时偶尔看镜头；别的猴子 Punch 一走近就常常看他。每只猴子好奇心、换视线的快慢、晃的幅度、呼吸快慢都不一样。
-- 尾巴和奥兰的手脚是弹簧，跟着惯性甩；白天的奥兰是玩具，不呼吸、不东张西望。
-- 斜坡上低的那只脚伸下去踩地，屁股跟着沉一点。
-- 动作切换时身子每帧最多转 2.5 度（每秒 60 帧），没有跳变；帧时间不变。
-- 做不到、要等新模型的：眨眼、表情、手指、耳朵（现在的模型没有这些骨头）。
+**Run it:** you only need Python 3 and a browser. No internet connection and no install needed.
 
-## 第十四轮：香蕉神树有了上下的路
+```bash
+git clone https://github.com/AlessiaW210/punch-garden.git
+cd punch-garden
+python3 tools/serve.py 5178
+```
 
-- 原来：Punch 的家在摇篮叶上，离地 15 米；回家是在树门口变小消失、在叶子上冒出来，出门反过来。看起来像浮在半空，没有出口。
-- 现在：出门时顺着叶脉走回假茎，背着奥兰贴着假茎螺旋着爬下去（约 11 秒），到树门口再上路；回家时从树门旁边爬上去，再顺着叶脉走到摇篮叶上。路线由 main.js 的 climbPath() 按假茎的粗细、歪斜和叶子长在哪里算出来，叶子长大了也跟着变。
-- 检查：上下各走一遍，每帧最多挪 3.7 厘米，不跳；爬的时候小伙伴不跟着上树。
-- 顺便查了顶层台地：从树门口顺着三段螺旋缓坡能一直走到池边的栈道（约 65 米），没有被挡住。
-- 镜头按钮：原来排在右上角，现在跟着摇杆走，围着它排成两道弧，朝屏幕中间那一边。里面一道是圆的小按钮（缩小、放大、左转、停、右转），外面一道是俯视、平视、拖动。摇杆拖到哪里，按钮跟到哪里；手机上弧收紧一点。和 Punch 一起走时只剩放大、缩小两个，围在左下角的摇杆旁边。
-- 脸（blender/friends.py）：原来口鼻是一个往前凸的圆球，正面两个大鼻孔，看着像小猪。改成日本猕猴的脸：脸平一点，一道软软的眉骨，眼睛大一点、靠近一点，一道小鼻梁，两个很小的鼻孔挨在一起，口鼻短而扁，下面一道浅浅的嘴线。Punch 和三种日本猕猴一起重新导出（顶点数没变多，动作没动）。眉骨压低时像在生气，试过一版后抬高、放软了。
+Then open http://localhost:5178/ .
 
-## 第十五轮：触控板和猴子的脸
+**Help wanted:** I built this garden myself, and I'd love help in any of these areas:
+- **3D modeling and animation:** make Punch look more like the real baby macaque (face, eyes, fur, expressions, natural motion).
+- **Code:** performance, the mobile experience, new activities.
+- **Design:** a more ethereal island, the village, the interface.
 
-- 触控板：以前两指滑动只会放大缩小。现在看全岛时两指滑动是挪地图，按住 Shift 两指滑动是转动和俯仰，捏合是放大缩小；和 Punch 一起走时两指滑动是转镜头（左右转头、上下抬头低头），捏合是拉远拉近。鼠标照旧：左键拖动挪地图，右键拖动转，滚轮放大缩小。分辨触控板和鼠标滚轮靠滑动里有没有左右分量，以及 wheelDeltaY 是不是 deltaY 的 -3 倍。Safari 的捏合手势也接上了。
-- 脸（blender/friends.py）：上一轮只是把贴在脸上的那块粉色圆盘改小，没解决根本问题。原因有两个：一是头上的网格太粗，整张脸只有 27 个顶点；二是脸是一块往外凸的圆盘，像面具。现在头单独用一个细的球（约 2500 个顶点），把前面压平成一张脸，嵌在毛里，脸色画进头上，外面一圈浅色的毛；眼睛陷在浅窝里，眼睛那一带颜色深一点；口鼻宽、扁，只往前一点点；鼻孔是两道挨着的小斜缝；嘴是一道两头微微往上的线；耳朵在眼睛两侧；头顶黑色的尖刺换成同色的一小撮软毛。去掉了会显得生气的眉骨和眼皮。
-- 每只猴子顶点从 2432 变成 3074，91 只猴子同时在场，一帧 2.9 毫秒。
+See [CONTRIBUTING.md](CONTRIBUTING.md) to get started (in Chinese; the code comments are in Chinese too). Issues in English are welcome.
 
-## 第十六轮：第一眼的体验
+**Credits:** built with the [Taoyuan skill](https://github.com/longzhudong/taoyuan-skill) by Longzhu Dong (whose drawing methods were learned from Ethan Mollick's [Mossmere](https://github.com/emollick/mossmere); no Mossmere code is included). Also built with Claude Code, [three.js](https://threejs.org/) and [Blender](https://www.blender.org/).
 
-- 面板默认收起：只留标题、钟和「和 Punch 一起走」，点「更多：时间、天气、去哪里」才展开，记住你的选择。手机上不再占八成屏幕。
-- 一起走的起点：Punch 在摇篮叶上（或正爬在神树上）时，不再从树门口、高草和树干中间开始，改在神树最下一段螺旋坡出口外面的开阔石子路上，背后是神树的台地。开场镜头在他前面偏一点，看得见脸；第一次推方向时镜头切到他身后（以前一边走一边绕，方向跟着转，会绕圈）。其他时候还是从他正在的地方开始。
-- 神树出口：螺旋坡的两个口（顶层台地上的入口、最下面的出口）各立一座小花拱门和两盏灯笼。
-- 草：岛上的草丛矮了一半左右，颜色浅一点，不再比 Punch 高。
-- 星宿：俯看全岛时不显示星图（镜头朝下看不到天，画在地面上方只像贴的标签），连满天的小星星也收起。跟着 Punch 走、抬头才看得到；默认只有连线，选「连线和名字」才出名字。俯看全岛时点星图：天黑下来，Punch 站到观星台上，镜头抬头看满天星宿。顺便查出：以前镜头会卡进观星台上的东西里，抬头只看到一片深蓝，现在换了站的位置。
-- 免费模型：找到一只合适的 CC BY 模型做大猴子一家的原型，还没下载（见交接说明第十节）。
-
-### 第十六轮（续）：可爱的 Punch，长了毛
-
-- 模型方向（用户定）：Sketchfab 上的写实猕猴以后做花园里其他猴子的原型，Punch 单独做可爱版。那只模型要登录 Sketchfab 才能下载，用户登不上，所以这一轮没用，先做 Punch。
-- Blender（`blender/friends.py`）：只有 Punch（`CUTE`）头大约大 13%，头稍扁宽；眼睛大三成，往下放、稍分开，眼里的光大一些；粉色的脸大一圈，颜色更粉；口鼻更小更扁，鼻孔不再朝前，看着不再像小猪；肚子圆一点，手大一点；毛色浅一点暖一点；头顶那撮尖毛去掉。大猴子一家不变。命令末尾加 `punch-only` 只做 Punch，加 `preview` 会多出两张脸的特写。
-- 毛（新文件 `src/fur.js`）：壳层毛。用户说第一版的毛「假假的不好看」（又粗又长、直直地扎出来，像刺猬），改成又细又密的短绒（20 层，长 0.017，每单位 190 根），顺着身体往下往后贴；毛根不再压得很暗；身子和毛的边上加一圈柔光，像逆光里的绒毛。原来是：身子再画 16 层，每层沿法线往外推一点，只留一根根毛所在的小点，越往外越细；粉色的脸、手脚、眼睛按顶点颜色认出来不长毛；毛根暗毛尖亮。奥兰身上 6 层短绒。层和身子共用骨骼，动作都跟着。一帧约 4 到 5 毫秒。
-- 奥兰抱在胸口时往下挪了一点，少挡 Punch 的脸。
-
-### 第十六轮（续）：离线可用
-
-- three.js 0.180.0 从 npm 包取出用到的 6 个文件（约 2 MB）放进 `vendor/three/`，`index.html` 的 importmap 改指这里。打开页面时外部请求从 6 个变成 0 个，没有网也能运行。
+**License:** [MIT](LICENSE), © 2026 Ting Wang. `src/kit/` © 2026 Longzhu Dong (MIT). `vendor/three/` is three.js (MIT).
